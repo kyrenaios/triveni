@@ -6,8 +6,10 @@ use gtk::pango;
 use triveni::search::Index;
 use triveni::settings::Settings;
 use triveni::store::{Kind, Work};
-use std::cell::OnceCell;
+use std::cell::RefCell;
 use std::rc::Rc;
+
+type Shelves = Rc<Vec<(String, Vec<Category>)>>;
 
 pub struct Library {
     pub view: adw::NavigationView,
@@ -18,7 +20,9 @@ pub struct Library {
     found: gtk::ListBox,
     nothing: gtk::Label,
     scroll: gtk::ScrolledWindow,
-    index: OnceCell<Index>,
+    index: RefCell<Option<Index>>,
+    /// The shelves that have texts, with their categories.
+    all: RefCell<Shelves>,
     search: gtk::SearchEntry,
     english: adw::ToggleGroup,
     status: gtk::Label,
@@ -168,12 +172,13 @@ impl Library {
         bottom.append(&status);
         bottom.append(
             &gtk::Button::builder()
-                .icon_name("document-edit-symbolic")
-                .tooltip_text("Our translations: import, export (Ctrl+Shift+T)")
+                .icon_name("folder-download-symbolic")
+                .tooltip_text("Download texts, and our translations (Ctrl+Shift+T)")
                 .css_classes(["flat"])
                 .action_name("win.translations")
                 .build(),
         );
+        bottom.append(&gtk::Button::builder().icon_name("help-browser-symbolic").tooltip_text("Help (F1)").css_classes(["flat"]).action_name("win.help").build());
 
         let bars = adw::ToolbarView::new();
         let header = adw::HeaderBar::builder().show_end_title_buttons(false).build();
@@ -189,8 +194,8 @@ impl Library {
         bars.set_content(Some(&scroll));
         bars.add_bottom_bar(&bottom);
         let view = adw::NavigationView::new();
-        view.add(&adw::NavigationPage::new(&bars, "Library"));
-        Library { view, first, categories, found, nothing, scroll, index: OnceCell::new(), search, english, status }
+        view.add(&adw::NavigationPage::with_tag(&bars, "Library", "shelves"));
+        Library { view, first, categories, found, nothing, scroll, index: RefCell::default(), all: RefCell::default(), search, english, status }
     }
 }
 
@@ -227,7 +232,7 @@ const MOST: usize = 100;
 
 /// The numbers of the texts whose title or author is like this, best first.
 fn matching(ui: &Ui, typed: &str) -> Vec<usize> {
-    ui.shelves.index.get_or_init(|| Index::new(&ui.works())).find(typed)
+    ui.shelves.index.borrow_mut().get_or_insert_with(|| Index::new(&ui.works())).find(typed)
 }
 
 /// List what the search finds, or the shelves if there is no search.
@@ -290,22 +295,41 @@ pub fn opened(ui: &Rc<Ui>) {
     });
 }
 
-pub fn connect(ui: &Rc<Ui>) {
+/// List the shelves.
+fn fill(ui: &Rc<Ui>) {
     let shelves = &ui.shelves;
-    SHELVES.arrange(&shelves.categories);
     let order = ui.store.categories().unwrap_or_default();
     let names = ui.store.shelves().unwrap_or_default();
-    let all: Rc<Vec<(String, Vec<Category>)>> = Rc::new(
+    let all: Shelves = Rc::new(
         names.into_iter().enumerate().map(|(i, name)| (name, categories(&ui.works(), &order, i))).filter(|(_, inside)| !inside.is_empty()).collect(),
     );
+    shelves.all.replace(all.clone());
+    shelves.categories.remove_all();
     for (i, (name, inside)) in all.iter().enumerate() {
         let count = inside.iter().map(|c| c.works.len()).sum();
         SHELVES.add(ui, &shelves.categories, i, &row(name, &texts(count)), name.clone());
     }
+}
+
+/// The library has other texts than before.
+pub fn rebuild(ui: &Rc<Ui>) {
+    ui.shelves.index.take();
+    // The lists further in are of the texts that were
+    ui.shelves.view.pop_to_tag("shelves");
+    fill(ui);
+    show_found(ui);
+}
+
+pub fn connect(ui: &Rc<Ui>) {
+    let shelves = &ui.shelves;
+    SHELVES.arrange(&shelves.categories);
+    fill(ui);
     let weak = Rc::downgrade(ui);
-    let filter = (weak.clone(), all.clone());
+    let filter = weak.clone();
     shelves.categories.set_filter_func(move |row| {
-        let (Some(ui), Some((_, inside))) = (filter.0.upgrade(), filter.1.get(number(row))) else { return true };
+        let Some(ui) = filter.upgrade() else { return true };
+        let all = ui.shelves.all.borrow().clone();
+        let Some((_, inside)) = all.get(number(row)) else { return true };
         inside.iter().any(|c| has_wanted(&ui, c))
     });
     let sift = {
@@ -336,10 +360,12 @@ pub fn connect(ui: &Rc<Ui>) {
     opens_works(ui, &shelves.found);
     show_found(ui);
     shelves.categories.connect_row_activated(move |_, row| {
-        match (weak.upgrade(), all.get(number(row))) {
-            (Some(ui), Some((_, inside))) if inside.len() == 1 => show_works(&ui, &inside[0]),
-            (Some(ui), Some((shelf, inside))) => show_categories(&ui, shelf, inside),
-            _ => {}
+        let Some(ui) = weak.upgrade() else { return };
+        let all = ui.shelves.all.borrow().clone();
+        match all.get(number(row)) {
+            Some((_, inside)) if inside.len() == 1 => show_works(&ui, &inside[0]),
+            Some((shelf, inside)) => show_categories(&ui, shelf, inside),
+            None => {}
         }
     });
 }

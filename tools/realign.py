@@ -17,7 +17,6 @@ import concurrent.futures
 import json
 import os
 import pathlib
-import pickle
 import re
 import sys
 
@@ -141,9 +140,8 @@ def main():
     cache = pathlib.Path(os.path.expanduser("~/.cache/triveni"))
     segments = [s for s in library.load(cache / f"nexus/segments/{a.name}.json.gz") if s.get("original")]
     matches = []
-    for file in sorted((cache / "matches").glob(f"{a.name}.*.pickle")):
-        with open(file, "rb") as f:
-            matches += pickle.load(f)
+    for file in sorted((cache / "matches").glob(f"{a.name}.sa-*.json.gz")):
+        matches += library.load(file)
     rows, _ = library.layout(segments, matches)
     of_segment = {segments[i]["segmentnr"]: n for n, r in enumerate(rows) for i in r["segs"]}
     ids = [[segments[i]["segmentnr"] for i in r["segs"]] for r in rows]

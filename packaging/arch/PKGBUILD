@@ -1,0 +1,41 @@
+# The latest state of the repository
+pkgname=triveni-git
+pkgver=0.1.0
+pkgrel=1
+pkgdesc='Sanskrit texts beside their English, Tibetan and Chinese versions'
+arch=(x86_64)
+url='https://github.com/kyrenaios/triveni'
+license=(MIT)
+depends=(gtk4 libadwaita python)
+makedepends=(cargo git glib2-devel)
+optdepends=(
+	'ebgaramond-otf: the typeface for translations'
+	'noto-fonts-cjk: the typeface for Chinese'
+	'ttf-fira-sans: the typeface of the interface'
+	'claude-code: answers by Claude'
+)
+provides=(triveni)
+conflicts=(triveni)
+options=(!lto)
+source=("git+$url.git")
+sha256sums=(SKIP)
+
+pkgver() {
+	cd triveni
+	printf '0.1.0.r%s.g%s' "$(git rev-list --count HEAD)" "$(git rev-parse --short HEAD)"
+}
+
+build() {
+	cd triveni
+	make build
+}
+
+check() {
+	cd triveni
+	make check
+}
+
+package() {
+	cd triveni
+	make install DESTDIR="$pkgdir" PREFIX=/usr
+}

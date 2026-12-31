@@ -1,88 +1,62 @@
 # Triveṇī
 
-Sanskrit texts on your desktop, each beside its Tibetan, Chinese and English
-versions as far as there are any. Named for the meeting of the three rivers;
-a sister of Diptych, which has the Greek and Latin classics.
+Sanskrit on your desktop, each text beside its English, Tibetan and Chinese as
+far as there are any. Named for the meeting of the three rivers; a sister of
+[Diptych](https://github.com/kyrenaios/diptych), which has the Greek and Latin
+classics.
 
-- About 3,700 texts: the epics, poetry and drama, Buddhist scriptures and
-  treatises, the Vedas, the Purāṇas, śāstra and tantra
-- Eleven shelves with categories inside, sorted by `tools/shelves.py`; above them
-  the starred texts, then those with a whole translation of ours
-- Search by title or author in the sidebar (or Ctrl+K), in Devanagari or in Roman
-  letters, with or without diacritics; "Shankara" and "Krishna" do as well
-- The title and the author in Devanagari or Roman letters by a click on them, in a
-  typeface of their own; the genitives of the authors are in `src/authors.tsv`
-- Any number of versions side by side, with the Sanskrit or another language on
-  top or all in one line, and one below the other where there is no room; choose
-  in the Versions menu
-- "Not aligned" where the program found no match: the version may still have
-  the passage
+![The Vajracchedikā in Triveṇī, with English, Chinese and Tibetan](screenshot.png)
+
+- 2,400 texts to begin with: poetry and drama, Buddhist scriptures and treatises,
+  the Vedas, the Purāṇas, śāstra and tantra; 1,200 more to download, among them
+  the critical Mahābhārata
 - Sanskrit in Devanagari or Roman letters, Tibetan in its own or in Wylie's
-- Double-click a Sanskrit word for its parts, their grammar and their entries
-  in Monier-Williams
+- Any number of versions side by side, or one below the other in a narrow window
+- Double-click a Sanskrit word for its parts, their grammar and their entries in
+  Monier-Williams
+- Search by title or author, in either script, with or without diacritics
+- Underline and write notes
 - Ask an AI about the passage: answers cite its rows
+- Native GTK 4, and works offline apart from the AI
 
 ## What to trust
 
-- **English marked AI is not reviewed.** "English, ours" was translated from
-  this Sanskrit and nothing else. "English, DharmaNexus" may follow the Tibetan
-  or the Chinese where they differ from the Sanskrit: it is shown where
-  there is no translation of ours or in print.
-- **The analysis of the words is automatic** and sometimes wrong. The worst
-  mistakes lose a "not": the word card points out where one may hide.
-- Printed translations were matched to the rows by a program, and may follow
-  another edition.
+**Most of the English is by AI, and nobody has reviewed it.** So are the analysis
+of the words, which sometimes loses a "not", and some of the finer work on the
+text: sandhi where an edition has none, the place of the Chinese in two sūtras,
+and Sanskrit for the English in titles. The help (F1) lists all of it, and the
+pane at the side says it for each text. Translations with the name of a person
+are by that person; a program matched them to the rows.
 
 ## Install
 
-You need Rust, GTK 4.14, libadwaita 1.7 and `glib-compile-resources`. Then
-`make install PREFIX=$HOME/.local`. Recommended typefaces: Chandas, EB Garamond,
+You need Rust, GTK 4.14, libadwaita 1.7, `glib-compile-resources` and Python 3.11.
+Then:
+
+```
+make install PREFIX=$HOME/.local
+```
+
+or `make && sudo make install` for everyone. On Arch Linux there is a
+[PKGBUILD](packaging/arch/PKGBUILD). Recommended typefaces: Chandas, EB Garamond,
 Noto Serif Tibetan, Noto Serif CJK TC and Fira Sans.
 
-## Make the library
+`make uninstall` takes the program away and leaves your library, notes and
+translations, which are in `~/.local/share/triveni`.
 
-Triveṇī comes without texts. Put these under `~/.cache/triveni` (about 3 GB):
+## Get the texts
 
-| What | Where |
-|---|---|
-| [dharmanexus-sanskrit](https://github.com/dharmamitra/dharmanexus-sanskrit): segments, translations, `SA_files.json`, `SA_category-names.json` | `nexus/segments/TEXT.json.gz`, `nexus/translations/MODEL~TEXT.json.gz`, the commit in `nexus/COMMIT` |
-| DharmaNexus's list of the Chinese texts, `ZH_files.json` | `zh/` |
-| [MITRA-parallel](https://github.com/dharmamitra/mitra-parallel) v3, the Sanskrit-Tibetan and Sanskrit-Chinese parts | `mitra/sa-bo.gz`, `mitra/sa-zh.gz` |
-| [mitrasamgraha-dataset](https://github.com/dharmamitra/mitrasamgraha-dataset) | `mitra/mitrasamgraha-dataset/` |
-| [Itihāsa](https://github.com/rahular/itihasa), the Rāmāyaṇa | `ramayana.json` |
-| `mw.txt` of the [Cologne dictionaries](https://github.com/sanskrit-lexicon/csl-orig) | `mw/mw.txt` |
+At the first start Triveṇī offers to fetch its library and the dictionary, 1.1 GB,
+from the [releases](https://github.com/kyrenaios/triveni/releases) here. It has the
+texts that may be passed on.
 
-Then, with [pyewts](https://pypi.org/project/pyewts/) installed:
+The others are under **Downloads** (Ctrl+Shift+T), by their sources: your computer
+fetches them from [DharmaNexus](https://github.com/dharmamitra/dharmanexus-sanskrit)
+and makes them ready with the same program and the same corrections as ours. When a
+new version of Triveṇī corrects some of them, "Correct" puts that in without
+fetching them again.
 
-```
-python3 tools/dictionary.py ~/.cache/triveni/mw/mw.txt ~/.local/share/triveni/dictionary.sqlite
-python3 tools/library.py ~/.local/share/triveni/library.sqlite
-```
-
-The second takes some 20 minutes and makes a file of 1.6 GB.
-
-The texts keep the terms of their sources, and many are for private study only.
-MITRA-parallel is CC BY-NC-SA 4.0. Do not pass the library on.
-
-## Our translations
-
-`tools/chinese.py`, which `tools/library.py` uses, puts closing quotes and stops of
-the Chinese that DharmaNexus has at the head of a segment back at the end of the
-one before; those whose segment is not in the data are left out.
-
-`tools/check_words.py` has Gemini look for errors in the word analysis of a text;
-what it finds goes to `translations/words/` with the reasons in a log beside it.
-
-`tools/translate.py` translates a text from the Sanskrit alone, 40 rows at a
-time, through `agy`; it can be stopped and run again. The results are in
-`translations/`, and `tools/review.py` has Gemini go over them again. Corrections to the analysis of words go in `translations/words/`,
-and `tools/library.py LIBRARY --update TEXT` takes those in.
-
-The app keeps the translations in a database of its own,
-`~/.local/share/triveni/translations.sqlite`, which the library can be made again
-without. Import and export them, one text or all, with the pen below the list of
-texts (Ctrl+Shift+T), or take files in with `triveni --import FILE...`. Ours are
-shown in place of DharmaNexus's; rows that ours lacks still have DharmaNexus's.
+The same page has our own translations, to import and export.
 
 ## Ask an AI
 
@@ -104,28 +78,12 @@ that passage, and opens without the AI.
 
 Notes and saved questions are in `~/.local/share/triveni/notes.sqlite`: back it up.
 
-## Words written together
-
-The texts are kept in Roman letters with a space between words, also where sandhi
-joins them: `sarvair arhadbhiḥ`. Devanagari writes them together, सर्वैरर्हद्भिः, and
-the spaces tell the dictionary and the notes which words are in it.
-
-Some editions leave words without sandhi. In the Vimalakīrti and the Śatakatraya, AI
-added it (`tools/sandhi.py`, `translations/sandhi/`): point at a row to see what
-the edition has, or turn this off in the settings to see the edition only.
-
-## Other editions
-
-The Buddhacarita notes where Cowell's edition differs from Johnston's, which is
-the text here (`tools/readings.py`). What only Cowell has is coloured, and words
-that he reads otherwise are underlined: point at the row, or look the word up.
-In all texts, what stands in square, curly or pointed brackets is dimmed.
-
 ## Keys
 
 | Key | |
 |---|---|
-| Ctrl+Shift+T | Our translations |
+| Ctrl+Shift+T | downloads, and our translations |
+| F1 | help |
 | Ctrl+U, Ctrl+M | Underline what is selected, or add a note |
 | Ctrl+Enter | Save the note |
 | Ctrl+K | go to a text |
@@ -135,3 +93,19 @@ In all texts, what stands in square, curly or pointed brackets is dimmed.
 | Ctrl+L | ask |
 | F9, F10 | the library, the pane at the side |
 | Ctrl+, | appearance |
+
+## Terms
+
+The program is under the [MIT licence](LICENSE). The texts are not: each keeps the
+terms of its source, which the pane at the side names. Many are CC BY-NC-SA or CC
+BY-NC, so **the library as a whole may be passed on only without charge, with credit
+and under the same terms**. [data/sources.tsv](data/sources.tsv) has the terms of each
+text, and [tools/cleared.py](tools/cleared.py) how they were found out. Our own
+translations and corrections in `translations/` are by AI; as far as there are any
+rights in them, they are [CC0](https://creativecommons.org/publicdomain/zero/1.0/).
+
+Sources: DharmaNexus and MITRA-parallel (Dharmamitra), GRETIL, Sanskrit Wikisource,
+Muktabodha, SARIT, the University of Texas at Austin, the University of Hamburg, the
+Prakrit Digital Text Project, Patrick Olivelle, Mitrasaṃgraha, Itihāsa, and the Cologne
+Digital Sanskrit Dictionaries. They have no part in Triveṇī and do not endorse it.
+If something of yours should not be here, open an issue and it will be taken out.

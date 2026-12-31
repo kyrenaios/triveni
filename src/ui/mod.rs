@@ -5,7 +5,9 @@ mod annotate;
 mod appearance;
 mod ask;
 mod dictionary;
+mod downloads;
 mod grip;
+mod help;
 mod library;
 mod manager;
 mod reader;
@@ -36,6 +38,7 @@ pub struct Ui {
     pub reader: reader::Reader,
     pub ask: ask::Ask,
     pub popup: dictionary::Popup,
+    pub downloads: downloads::Work,
     works: RefCell<Rc<Vec<Work>>>,
     pub page: RefCell<Option<Rc<Page>>>,
 }
@@ -82,7 +85,8 @@ pub fn open(app: &adw::Application, page: Option<String>) {
     let store = match Store::open(&store::default_path()) {
         Ok(store) => store,
         Err(e) => {
-            missing(app, &format!("{}: {e}", store::default_path().display()));
+            eprintln!("triveni: {}: {e}", store::default_path().display());
+            downloads::first(app, &e.to_string());
             return;
         }
     };
@@ -157,6 +161,7 @@ pub fn open(app: &adw::Application, page: Option<String>) {
         reader,
         ask,
         popup,
+        downloads: Default::default(),
         works: RefCell::new(works),
         page: RefCell::default(),
     });
@@ -197,18 +202,6 @@ pub fn open(app: &adw::Application, page: Option<String>) {
     });
 }
 
-/// Say in a window that there is no library, and how to make one.
-fn missing(app: &adw::Application, what: &str) {
-    eprintln!("triveni: {what}");
-    let page = adw::StatusPage::builder()
-        .title("There is no library yet")
-        .description(format!("Make it with tools/library.py: README.md says how.\n\n{}", triveni::markup::escape(what)))
-        .build();
-    let view = adw::ToolbarView::builder().content(&page).build();
-    view.add_top_bar(&adw::HeaderBar::new());
-    adw::ApplicationWindow::builder().application(app).title("Triveṇī").default_width(640).default_height(420).content(&view).build().present();
-}
-
 /// Whether to show the buttons of the window: tiling window managers, which
 /// name no desktop, have no use for them.
 pub fn buttons() -> bool {
@@ -223,6 +216,16 @@ impl Ui {
     /// All the texts, in the order of the shelves.
     pub fn works(&self) -> Rc<Vec<Work>> {
         self.works.borrow().clone()
+    }
+
+    /// Texts have come or gone, or were made anew.
+    pub fn library_changed(self: &Rc<Self>) {
+        match self.store.works() {
+            Ok(works) => drop(self.works.replace(Rc::new(works))),
+            Err(e) => eprintln!("triveni: {e}"),
+        }
+        library::rebuild(self);
+        self.reload();
     }
 
     /// Our translation of these texts has come or gone (`there`): show it
@@ -380,7 +383,8 @@ impl Ui {
         });
         action("appearance", &["<Control>comma"], appearance::show);
         action("translations", &["<Control><Shift>t"], manager::show);
-        action("about", &["F1"], about::show);
+        action("help", &["F1"], help::show);
+        action("about", &[], about::show);
         action("next", &["<Alt>Right", "<Control>Page_Down"], |ui| ui.turn_page(1));
         action("previous", &["<Alt>Left", "<Control>Page_Up"], |ui| ui.turn_page(-1));
         action("larger", &["<Control>plus", "<Control>equal"], |ui| ui.zoom(1.0));

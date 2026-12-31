@@ -750,6 +750,7 @@ pub fn show_source(ui: &Rc<Ui>) {
     let link = about("link");
     let source = escape(&about("source"));
     field("Source", &if link.starts_with("http") { format!("<a href=\"{}\">{source}</a>", escape(&link)) } else { source });
+    field("Terms", &escape(&about("terms")));
     if page.parsed {
         field(
             "Words",

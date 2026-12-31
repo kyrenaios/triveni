@@ -15,11 +15,11 @@ import argparse
 import collections
 import difflib
 import gzip
+import hashlib
 import json
 import multiprocessing
 import os
 import pathlib
-import pickle
 import re
 import sqlite3
 import sys
@@ -34,6 +34,8 @@ from translate import END, rows_of
 
 HERE = pathlib.Path(__file__).resolve().parent
 MOST_ROWS = 90
+# To be raised when this program makes the texts otherwise than before
+BUILDER = 1
 # Mitrasamgraha's file, the texts it translates, and who translated them
 HUMAN = [
     ("GE07mbh-ganguly", ["SA_GE07_mbh_%02d_u" % n for n in range(1, 19)], "K. M. Ganguli, 1883–1896"),
@@ -87,6 +89,34 @@ HUMAN = [
 ]
 
 
+# Those translators whose books are old, though the list has no year
+OLD = {"H. H. Wilson", "Speyer"}
+
+
+def is_old(who):
+    """Whether a printed translation is of 1930 or before, and may be passed
+    on with the library."""
+    years = [int(y) for y in re.findall(r"\b1[89]\d\d\b", who)]
+    return who in OLD or bool(years) and max(years) <= 1930
+
+
+def fixes(name):
+    """What of ours goes into a text, in short: it changes with every
+    correction, and tells whether a text in a library is behind."""
+    all_ = hashlib.sha256(str(BUILDER).encode())
+    for kind in ("aligned", "sandhi", "stray", "words"):
+        file = HERE.parent / f"translations/{kind}/{name}.json"
+        if file.exists():
+            all_.update(kind.encode() + file.read_bytes())
+    return all_.hexdigest()[:16]
+
+
+def terms():
+    """The source of each text and the terms it may be passed on under."""
+    rows = [line.split("\t") for line in (HERE.parent / "data/sources.tsv").read_text().splitlines()]
+    return {r[0]: r[1:] for r in rows}
+
+
 def letters(s):
     s = unicodedata.normalize("NFC", s.lower()).replace("ṁ", "ṃ")
     return re.sub(r"[^a-zāīūṛṝḷḹṃḥṅñṭḍṇśṣ]", "", s).replace("ṃ", "m")
@@ -115,8 +145,8 @@ def split_matches(job):
             text = re.sub(r"_\d+$", "", text) if text.startswith("ZH_") else text
             by_text[m["filename"]].append((m["root_segnr"], text, place, words))
     for text, matches in by_text.items():
-        with open(folder / f"{text}.{pathlib.Path(source).stem}.pickle", "wb") as f:
-            pickle.dump(matches, f)
+        with gzip.open(folder / f"{text}.{pathlib.Path(source).stem}.json.gz", "wt") as f:
+            json.dump(matches, f, ensure_ascii=False)
     return len(by_text)
 
 
@@ -327,6 +357,7 @@ def tibetan(wylie):
     try:
         return CONVERTER.toUnicode(wylie)
     except NameError:
+        sys.path.append(str(HERE / "vendor"))
         import pyewts
 
         CONVERTER = pyewts.pyewts()
@@ -358,9 +389,8 @@ def build(job):
     if regular.exists():
         with_sandhi(segments, load(regular))
     matches = []
-    for file in sorted((cache / "matches").glob(f"{name}.*.pickle")):
-        with open(file, "rb") as f:
-            matches += pickle.load(f)
+    for file in sorted((cache / "matches").glob(f"{name}.sa-*.json.gz")):
+        matches += load(file)
     rows, verse = layout(segments, matches)
     readings.lines(rows) if name in readings.TEXTS else None
     if not rows:
@@ -474,6 +504,9 @@ CREATE TABLE bodies(work INTEGER, page INTEGER, version INTEGER, body BLOB, PRIM
 def chinese_names(cache):
     """Taisho number to title and translator."""
     names = {}
+    # The part of it that is needed, which tools/publish.py makes
+    if (cache / "zh/names.json").exists():
+        return load(cache / "zh/names.json")
     for e in load(cache / "zh/ZH_files.json"):
         text = re.sub(r"_\d+$", "", e["filename"])
         if text not in names:
@@ -487,6 +520,7 @@ def main():
     p.add_argument("--cache", default=os.path.expanduser("~/.cache/triveni"))
     p.add_argument("--only")
     p.add_argument("--update")
+    p.add_argument("--old-only", action="store_true", help="no printed translation of after 1930")
     p.add_argument("--jobs", type=int, default=min(6, os.cpu_count() or 2))
     a = p.parse_args()
     cache = pathlib.Path(a.cache)
@@ -509,6 +543,8 @@ def main():
     pairs = collections.defaultdict(list)
     data = cache / "mitra/mitrasamgraha-dataset/data"
     for stem, texts, who in HUMAN:
+        if a.old_only and not is_old(who):
+            continue
         list_ = []
         for file in sorted(data.glob(f"train/*/{stem}.tsv")) + sorted(data.glob(f"*/{stem}_*.tsv")) + sorted(data.glob(f"train/*/{stem}_train.tsv")):
             for line in open(file):
@@ -538,6 +574,8 @@ def main():
         db = sqlite3.connect(part)
         db.executescript("PRAGMA journal_mode=OFF; PRAGMA synchronous=OFF;" + SCHEMA)
     shelves.write(db)
+    db.execute("CREATE TABLE IF NOT EXISTS made(file TEXT PRIMARY KEY, fixes TEXT)")
+    allowed = terms()
     failed, stats = [], collections.Counter()
     jobs = [(e["filename"], cache, pairs.get(e["filename"], []), corrections.get(e["filename"], [])) for e in entries]
     with multiprocessing.Pool(a.jobs, maxtasksperchild=40) as pool:
@@ -548,6 +586,8 @@ def main():
             work, entry = order[name]
             about = describe(entry)
             about["scan"] = text["scan"]
+            about["terms"] = allowed.get(name, ["", "0", ""])[2]
+            db.execute("INSERT OR REPLACE INTO made VALUES (?,?)", (name, fixes(name)))
             if name in readings.TEXTS:
                 about["other"] = readings.TEXTS[name]
             elif (HERE.parent / f"translations/sandhi/{name}.json").exists():

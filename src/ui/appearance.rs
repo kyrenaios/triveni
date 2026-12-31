@@ -276,13 +276,15 @@ pub fn show(ui: &Rc<Ui>) {
 
     let bars = adw::ToolbarView::new();
     let header = adw::HeaderBar::new();
-    let about = gtk::Button::builder().label("About").css_classes(["flat"]).tooltip_text("About Triveṇī, and credits (F1)").build();
+    let about = gtk::Button::builder().label("About").css_classes(["flat"]).tooltip_text("About Triveṇī").build();
     let weak = Rc::downgrade(ui);
     about.connect_clicked(move |_| {
         if let Some(ui) = weak.upgrade() {
             super::about::show(&ui);
         }
     });
+    let help = gtk::Button::builder().label("Help").css_classes(["flat"]).tooltip_text("How to use it, its sources, and what is by AI (F1)").action_name("win.help").build();
+    header.pack_start(&help);
     header.pack_start(&about);
     bars.add_top_bar(&header);
     if wide {

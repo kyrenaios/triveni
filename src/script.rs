@@ -77,9 +77,17 @@ fn bracket(text: &str) -> Option<String> {
     Some(devanagari(&out))
 }
 
+/// Titles with English in them, and the same in Sanskrit, by Gemini:
+/// tools/titles.py.
+const TITLES: &str = include_str!("titles.tsv");
+
 /// A title in pieces, and whether each is Sanskrit and now in Devanagari.
 /// English words stay, and what is in brackets if the list lacks some of it.
 pub fn title(text: &str) -> Vec<(String, bool)> {
+    static WHOLE: LazyLock<HashMap<&str, &str>> = LazyLock::new(|| TITLES.lines().filter_map(|l| l.split_once('\t')).collect());
+    if let Some(sanskrit) = WHOLE.get(text) {
+        return vec![(joined(sanskrit), true)];
+    }
     let mut out: Vec<(String, bool)> = Vec::new();
     let mut add = |piece: &str, sanskrit: bool| {
         let piece = if sanskrit { devanagari(piece) } else { piece.to_string() };
@@ -125,6 +133,20 @@ pub fn title(text: &str) -> Vec<(String, bool)> {
         }
     }
     out
+}
+
+/// A Sanskrit title in Devanagari, with its numbers in the digits of that
+/// script. The members of its compounds are written together, but names stay
+/// apart, and so do letters that sandhi would change.
+fn joined(title: &str) -> String {
+    let letters: Vec<char> = title.chars().collect();
+    let vowel = |c: char| "aāiīuūṛṝeo".contains(c);
+    let together = |i: usize| {
+        let (Some(&before), Some(&after)) = (i.checked_sub(1).and_then(|i| letters.get(i)), letters.get(i + 1)) else { return false };
+        vowel(before) && after.is_lowercase() && !vowel(after)
+    };
+    let kept: String = letters.iter().enumerate().filter(|&(i, &c)| c != '-' || !together(i)).map(|(_, &c)| c).collect();
+    devanagari(&kept).chars().map(|c| c.to_digit(10).and_then(|d| char::from_u32('०' as u32 + d)).unwrap_or(c)).collect()
 }
 
 /// The authors and the genitives of their names, written by hand. Those in
@@ -384,7 +406,9 @@ mod tests {
     fn a_title_keeps_its_english() {
         let shown = |t: &str| title(t).into_iter().map(|(p, _)| p).collect::<String>();
         assert_eq!(shown("Vinayasūtra"), "विनयसूत्र");
-        assert_eq!(shown("Daśarūpaka with Avaloka (chapters 1–2: Rasa)"), "दशरूपक with अवलोक (chapters 1–2: Rasa)");
+        assert_eq!(shown("Daśarūpaka with a Commentary (chapters 1–2: Rasa)"), "दशरूपक with a commentary (chapters 1–2: Rasa)".replace("commentary", "Commentary"));
+        assert_eq!(shown("Amarakoṣa with Amaraviveka"), "अमरकोष, अमरविवेकसहित");
+        assert_eq!(joined("X, Śrīdharasvāmin-Jīva-kṛta-vyākhyā-sahita (adhyāyaḥ 14)").split_once(' ').unwrap().1, "श्रीधरस्वामिन्-जीवकृतव्याख्यासहित (अध्यायः १४)");
         assert_eq!(shown("Buddhacarita (cantos 1–14)"), "बुद्धचरित (सर्गाः १–१४)");
         assert_eq!(shown("Mahābhārata (book 11: Strīparvan)"), "महाभारत (पर्व ११: स्त्रीपर्वन्)");
         assert_eq!(shown("Rāmāyaṇa (book 1: Bālakāṇḍa)"), "रामायण (काण्डम् १: बालकाण्ड)");
@@ -392,6 +416,20 @@ mod tests {
         assert_eq!(shown("Kośa (chapter 9, verses 1–12ab)"), "कोश (अध्यायः ९, श्लोकाः १–१२कख)");
         assert_eq!(shown("Kośa (Cambridge University Library Ms. Add. 1)"), "कोश (Cambridge University Library Ms. Add. 1)");
         assert_eq!(devanagari("ta \\eme{t}"), "त \\eme{त्}");
+    }
+
+    /// Lists the titles with English left in them, for tools/titles.py:
+    /// TRIVENI_LIBRARY=… cargo test --lib titles_left -- --ignored --nocapture
+    #[test]
+    #[ignore]
+    fn titles_left() {
+        let db = rusqlite::Connection::open_with_flags(std::env::var("TRIVENI_LIBRARY").unwrap(), rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY).unwrap();
+        let mut query = db.prepare("SELECT DISTINCT title FROM works ORDER BY id").unwrap();
+        for t in query.query_map([], |r| r.get::<_, String>(0)).unwrap().flatten() {
+            if title(&t).iter().any(|(piece, sanskrit)| !sanskrit && piece.chars().any(char::is_alphabetic)) {
+                println!("left\t{t}");
+            }
+        }
     }
 
     #[test]

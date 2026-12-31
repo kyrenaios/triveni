@@ -1,5 +1,5 @@
-//! Our own translations: what there is of them, and how they come in and go
-//! out, one text or all.
+//! What the library has beside what came with it: texts downloaded from their
+//! sources, and our own translations, which come in and go out, one text or all.
 
 use super::Ui;
 use adw::prelude::*;
@@ -53,12 +53,15 @@ pub fn show(ui: &Rc<Ui>) {
     let header = adw::HeaderBar::new();
     header.pack_start(&import);
     header.pack_start(&export);
+    let pages = adw::ViewStack::new();
+    let switcher = adw::ViewSwitcher::builder().stack(&pages).policy(adw::ViewSwitcherPolicy::Wide).build();
+    header.set_title_widget(Some(&switcher));
     let bars = adw::ToolbarView::new();
     bars.add_top_bar(&header);
-    bars.set_content(Some(&stack));
+    bars.set_content(Some(&pages));
     let toasts = adw::ToastOverlay::new();
     toasts.set_child(Some(&bars));
-    let dialog = adw::Dialog::builder().title("Our translations").content_width(680).content_height(520).child(&toasts).build();
+    let dialog = adw::Dialog::builder().title("Texts and translations").content_width(860).content_height((ui.window.height() * 9 / 10).clamp(420, 760)).child(&toasts).build();
 
     let m = Manager { ui: Rc::downgrade(ui), dialog, toasts, stack, list, export };
     m.fill();
@@ -66,6 +69,18 @@ pub fn show(ui: &Rc<Ui>) {
     import.connect_clicked(move |_| of.choose_import());
     let of = m.clone();
     m.export.connect_clicked(move |_| of.choose_export(None));
+    let of = m.clone();
+    let downloads = super::downloads::Page::new(ui, move |heading, body| of.warn(heading, body));
+    pages.add_titled_with_icon(&downloads.view, Some("downloads"), "Downloads", "folder-download-symbolic");
+    pages.add_titled_with_icon(&m.stack, Some("ours"), "Our translations", "document-edit-symbolic");
+    // Import and export are for the translations
+    let which = [import, m.export.clone()];
+    let show = move |pages: &adw::ViewStack| {
+        let ours = pages.visible_child_name().as_deref() == Some("ours");
+        which.iter().for_each(|b| b.set_visible(ours));
+    };
+    show(&pages);
+    pages.connect_visible_child_notify(show);
     m.dialog.present(Some(&ui.window));
 }
 

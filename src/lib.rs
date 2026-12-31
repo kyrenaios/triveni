@@ -7,5 +7,6 @@ pub mod ours;
 pub mod script;
 pub mod search;
 pub mod settings;
+pub mod sources;
 pub mod store;
 pub mod theme;

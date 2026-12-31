@@ -1,0 +1,244 @@
+{
+ "nexus": "3a09c2fdcf3895ed8f7aa938c7b8599e40614016",
+ "mitrasamgraha": "a792673ced11e4cf73a6cccfdedae6b09c3f4e09",
+ "release": {
+  "at": "https://github.com/kyrenaios/triveni/releases/download/texts-1/",
+  "files": {
+   "library.sqlite": {
+    "size": 1087496192,
+    "sha256": "e45fdd3f1f05191028dcf0a7c54da3b3950cde09520763285d9e69f8612f39bc"
+   },
+   "dictionary.sqlite": {
+    "size": 35860480,
+    "sha256": "68602d81b3d00513b252b83ba8a1703c6f47d16df4d15fec73b4d95b49291ad2"
+   },
+   "parallels.zip": {
+    "size": 12801699,
+    "sha256": "b7ea44c9a5e9f24d1f1a0e3463408e29b86b259079654f6472c331b82db246b5"
+   }
+  }
+ },
+ "newer": [
+  "SA_GK19_asvbc_1u",
+  "SA_GK19_kakumspu",
+  "SA_GK19_meghdk_u",
+  "SA_GP12_agp_bi_u",
+  "SA_GSD37_apastd_u",
+  "SA_GSP33_vacbhamu",
+  "SA_K10_vimkn_u",
+  "SA_T04_bsa047",
+  "SA_T04_tatpa",
+  "SA_T06_bsa018",
+  "SA_T06_sthtvbh",
+  "SA_T06_vasvvmsu",
+  "SA_T06_vmvkbh_u",
+  "SA_T07_vakobhk"
+ ],
+ "printed": {
+  "SA_GE07_mbh_01_u": [
+   "train/cc-by-sa/GE07mbh-ganguly.tsv"
+  ],
+  "SA_GE07_mbh_02_u": [
+   "train/cc-by-sa/GE07mbh-ganguly.tsv"
+  ],
+  "SA_GE07_mbh_03_u": [
+   "train/cc-by-sa/GE07mbh-ganguly.tsv"
+  ],
+  "SA_GE07_mbh_04_u": [
+   "train/cc-by-sa/GE07mbh-ganguly.tsv"
+  ],
+  "SA_GE07_mbh_05_u": [
+   "train/cc-by-sa/GE07mbh-ganguly.tsv"
+  ],
+  "SA_GE07_mbh_06_u": [
+   "train/cc-by-sa/GE07mbh-ganguly.tsv"
+  ],
+  "SA_GE07_mbh_07_u": [
+   "train/cc-by-sa/GE07mbh-ganguly.tsv"
+  ],
+  "SA_GE07_mbh_08_u": [
+   "train/cc-by-sa/GE07mbh-ganguly.tsv"
+  ],
+  "SA_GE07_mbh_09_u": [
+   "train/cc-by-sa/GE07mbh-ganguly.tsv"
+  ],
+  "SA_GE07_mbh_10_u": [
+   "train/cc-by-sa/GE07mbh-ganguly.tsv"
+  ],
+  "SA_GE07_mbh_11_u": [
+   "train/cc-by-sa/GE07mbh-ganguly.tsv"
+  ],
+  "SA_GE07_mbh_12_u": [
+   "train/cc-by-sa/GE07mbh-ganguly.tsv"
+  ],
+  "SA_GE07_mbh_13_u": [
+   "train/cc-by-sa/GE07mbh-ganguly.tsv"
+  ],
+  "SA_GE07_mbh_14_u": [
+   "train/cc-by-sa/GE07mbh-ganguly.tsv"
+  ],
+  "SA_GE07_mbh_15_u": [
+   "train/cc-by-sa/GE07mbh-ganguly.tsv"
+  ],
+  "SA_GE07_mbh_16_u": [
+   "train/cc-by-sa/GE07mbh-ganguly.tsv"
+  ],
+  "SA_GE07_mbh_17_u": [
+   "train/cc-by-sa/GE07mbh-ganguly.tsv"
+  ],
+  "SA_GE07_mbh_18_u": [
+   "train/cc-by-sa/GE07mbh-ganguly.tsv"
+  ],
+  "SA_GE07_bhg": [
+   "test/GE07bhg_test.tsv",
+   "val/GE07bhg_val.tsv"
+  ],
+  "SA_GK16_dkavy": [
+   "train/cc-by-sa/GK16dkavy.tsv"
+  ],
+  "SA_GK19_kakumspu": [
+   "train/cc-by-sa/GK19kaku.tsv"
+  ],
+  "SA_GK19_meghdk_u": [
+   "train/cc-by-sa/GK19meghd.tsv"
+  ],
+  "SA_GK19_ragh": [
+   "train/cc-by-sa/GK19ragh.tsv"
+  ],
+  "SA_GK19_asvbc_1u": [
+   "val/GK19asvbc_val.tsv"
+  ],
+  "SA_GP10_bhp": [
+   "test/GP10bhp_test.tsv",
+   "val/GP10bhp_val.tsv"
+  ],
+  "SA_GP12_agp_bi_u": [
+   "train/cc-by-nc-nd/GP12agp_bi_u.tsv"
+  ],
+  "SA_GP12_sivap": [
+   "train/cc-by-sa/GP12sivap.tsv"
+  ],
+  "SA_GP12_skp01u": [
+   "test/GP12skp_test.tsv",
+   "train/cc-by-sa/GP12skp_train.tsv",
+   "val/GP12skp_val.tsv"
+  ],
+  "SA_GP12_skp02u": [
+   "test/GP12skp_test.tsv",
+   "train/cc-by-sa/GP12skp_train.tsv",
+   "val/GP12skp_val.tsv"
+  ],
+  "SA_GP12_skp03u": [
+   "test/GP12skp_test.tsv",
+   "train/cc-by-sa/GP12skp_train.tsv",
+   "val/GP12skp_val.tsv"
+  ],
+  "SA_GP12_skp04u": [
+   "test/GP12skp_test.tsv",
+   "train/cc-by-sa/GP12skp_train.tsv",
+   "val/GP12skp_val.tsv"
+  ],
+  "SA_GP12_skp05u": [
+   "test/GP12skp_test.tsv",
+   "train/cc-by-sa/GP12skp_train.tsv",
+   "val/GP12skp_val.tsv"
+  ],
+  "SA_GP12_skp06u": [
+   "test/GP12skp_test.tsv",
+   "train/cc-by-sa/GP12skp_train.tsv",
+   "val/GP12skp_val.tsv"
+  ],
+  "SA_GP12_skp07u": [
+   "test/GP12skp_test.tsv",
+   "train/cc-by-sa/GP12skp_train.tsv",
+   "val/GP12skp_val.tsv"
+  ],
+  "SA_GSD36_manu2p_u": [
+   "test/GSD36manu_test.tsv",
+   "train/cc-by-sa/GSD36manu_train.tsv",
+   "val/GSD36manu_val.tsv"
+  ],
+  "SA_GSD36_manu": [
+   "test/GSD36manu_test.tsv",
+   "train/cc-by-sa/GSD36manu_train.tsv",
+   "val/GSD36manu_val.tsv"
+  ],
+  "SA_GSD36_manubhau": [
+   "train/cc-by-sa/GSD36manubhau.tsv"
+  ],
+  "SA_GSD36_visnu": [
+   "train/cc-by-sa/GSD36visnu.tsv"
+  ],
+  "SA_GSD37_apastd_u": [
+   "train/cc-by-sa/GSD37apastd_u.tsv"
+  ],
+  "SA_GSP27_yogva": [
+   "test/GSP27yogva_test.tsv",
+   "train/cc-by-sa/GSP27yogva_train.tsv",
+   "val/GSP27yogva_val.tsv"
+  ],
+  "SA_GSP29_nyamanu": [
+   "train/cc-by-sa/GSP29nyamanu.tsv"
+  ],
+  "SA_GSP30_tantralu2": [
+   "train/cc-by-nc-nd/GSP30tantralu2.tsv"
+  ],
+  "SA_GSP33_jimuvi": [
+   "train/cc-by-sa/GSP33jimuvi.tsv"
+  ],
+  "SA_GSP33_vacbhamu": [
+   "train/cc-by-sa/GSP33vacbhamu.tsv"
+  ],
+  "SA_GSP36_sadha": [
+   "train/cc-by-sa/GSP36sadha.tsv"
+  ],
+  "SA_GV00_avs": [
+   "train/cc-by-sa/GV00avs_train.tsv"
+  ],
+  "SA_GV01_rvh": [
+   "test/GV01rvh_test.tsv",
+   "train/cc-by-sa/GV01rvh_train.tsv",
+   "val/GV01rvh_val.tsv"
+  ],
+  "SA_GV_kyajurvedu": [
+   "train/cc-by-sa/GVKyajurvedu.tsv"
+  ],
+  "SA_T04_bsa047": [
+   "train/cc-by-sa/T04bsa047.tsv"
+  ],
+  "SA_T04_tatpa": [
+   "test/T04tat_test.tsv",
+   "train/cc-by-sa/T04tat_train.tsv",
+   "train/cc-by-sa/T04tatpa.tsv",
+   "val/T04tat_val.tsv"
+  ],
+  "SA_T06_bsa018": [
+   "train/cc-by-sa/T06bsa018.tsv"
+  ],
+  "SA_T06_sthmavt1": [
+   "train/cc-by-sa/T06sthmavt1.tsv"
+  ],
+  "SA_T06_sthtvbh": [
+   "train/cc-by-sa/T06sthtvbh.tsv"
+  ],
+  "SA_T06_vasvvmsu": [
+   "train/cc-by-sa/T06vasvvmsu.tsv"
+  ],
+  "SA_T06_vmvkbh_u": [
+   "train/cc-by-sa/T06vmvkbh_u.tsv"
+  ],
+  "SA_T07_vakobhau": [
+   "train/cc-by-sa/T07vakobhau.tsv"
+  ],
+  "SA_T07_vakobhk": [
+   "train/cc-by-sa/T07vakobhku.tsv"
+  ],
+  "SA_T09_hjatm": [
+   "train/cc-by-sa/T09hjatm.tsv"
+  ],
+  "SA_K10_vimkn_u": [
+   "test/K10vimkn_u_test.tsv",
+   "val/K10vimkn_u_val.tsv"
+  ]
+ }
+}
