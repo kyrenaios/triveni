@@ -59,6 +59,7 @@ def main():
     p.add_argument("file")
     p.add_argument("--model", default="gemini-4-neon-high")
     p.add_argument("--at-once", type=int, default=4)
+    p.add_argument("--size", type=int, help="items in a request")
     a = p.parse_args()
     segments = json.loads(pathlib.Path(a.segments).read_text())
     sanskrit = {s["segmentnr"]: clean(s["original"]) for s in segments}
@@ -71,7 +72,7 @@ def main():
     key = (lambda i: (i["segs"][0], i["en"])) if a.what == "english" else (lambda i: (i["seg"], i["at"], *i["was"]))
     todo = [n for n, i in enumerate(items) if key(i) not in seen]
     # Longer ones do not end within the time that agy gives them
-    size = 16 if a.what == "english" else 8
+    size = a.size or (16 if a.what == "english" else 8)
     parts = [todo[i : i + size] for i in range(0, len(todo), size)]
     glossary = json.loads((pathlib.Path(__file__).resolve().parent.parent / "translations/glossary.json").read_text())
 
@@ -125,8 +126,9 @@ def main():
                 write(file, items)
             print(f"{len(part)} reviewed, {len(found)} changed", flush=True)
     if a.what == "words":
-        gone = {f["n"] for f in changed}
-        write(file, [i for n, i in enumerate(items) if n not in gone])
+        # Also those of a run that was stopped before it came to this
+        gone = {key(f["dropped"]) for b in log for f in b["found"]}
+        write(file, [i for i in items if key(i) not in gone])
     print(f"{len(changed)} of {len(todo)} changed, {failed} requests failed", flush=True)
     sys.exit(1 if failed else 0)
 
