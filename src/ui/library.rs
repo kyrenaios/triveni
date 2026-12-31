@@ -3,8 +3,10 @@
 use super::Ui;
 use adw::prelude::*;
 use gtk::pango;
+use triveni::search::Index;
 use triveni::settings::Settings;
 use triveni::store::{Kind, Work};
+use std::cell::OnceCell;
 use std::rc::Rc;
 
 pub struct Library {
@@ -12,6 +14,11 @@ pub struct Library {
     /// The starred texts, and those that we have translated.
     first: gtk::ListBox,
     categories: gtk::ListBox,
+    /// The texts that have what is typed above. They take the place of the shelves.
+    found: gtk::ListBox,
+    nothing: gtk::Label,
+    scroll: gtk::ScrolledWindow,
+    index: OnceCell<Index>,
     search: gtk::SearchEntry,
     english: adw::ToggleGroup,
     status: gtk::Label,
@@ -129,6 +136,11 @@ impl Library {
         let lists = gtk::Box::new(gtk::Orientation::Vertical, 0);
         lists.append(&first);
         lists.append(&categories);
+        let found = gtk::ListBox::builder().css_classes(["navigation-sidebar"]).visible(false).build();
+        let nothing = gtk::Label::builder().wrap(true).margin_top(24).margin_start(14).margin_end(14).css_classes(["dim-label"]).visible(false).build();
+        lists.append(&found);
+        lists.append(&nothing);
+        let scroll = scrolled(&lists);
         let search = gtk::SearchEntry::builder().placeholder_text("Text or author").build();
         let english = adw::ToggleGroup::builder().css_classes(["flat", "filter"]).build();
         for (name, label) in [("all", "All"), ("any", "English"), ("human", "Printed")] {
@@ -167,11 +179,11 @@ impl Library {
         );
         bars.add_top_bar(&header);
         bars.add_top_bar(&top);
-        bars.set_content(Some(&scrolled(&lists)));
+        bars.set_content(Some(&scroll));
         bars.add_bottom_bar(&bottom);
         let view = adw::NavigationView::new();
         view.add(&adw::NavigationPage::new(&bars, "Library"));
-        Library { view, first, categories, search, english, status }
+        Library { view, first, categories, found, nothing, scroll, index: OnceCell::new(), search, english, status }
     }
 }
 
@@ -203,16 +215,48 @@ fn passes(work: &Work, english: Option<&str>) -> bool {
     }
 }
 
-/// Letters without their marks, for one who types "vimalakirti".
-fn bare(text: &str) -> String {
-    text.to_lowercase()
-        .chars()
-        .map(|c| match c {
-            'ā' => 'a', 'ī' => 'i', 'ū' => 'u', 'ṛ' | 'ṝ' => 'r', 'ḷ' | 'ḹ' => 'l', 'ṃ' | 'ṁ' => 'm', 'ḥ' => 'h',
-            'ṅ' | 'ñ' | 'ṇ' => 'n', 'ṭ' => 't', 'ḍ' => 'd', 'ś' | 'ṣ' => 's',
-            c => c,
-        })
-        .collect()
+/// The most texts to list for a search.
+const MOST: usize = 100;
+
+/// The numbers of the texts whose title or author is like this, best first.
+fn matching(ui: &Ui, typed: &str) -> Vec<usize> {
+    ui.shelves.index.get_or_init(|| Index::new(&ui.works)).find(typed)
+}
+
+/// List what the search finds, or the shelves if there is no search.
+fn show_found(ui: &Rc<Ui>) {
+    let shelves = &ui.shelves;
+    let typed = shelves.search.text();
+    let searching = !typed.trim().is_empty();
+    shelves.found.remove_all();
+    shelves.found.set_visible(searching);
+    shelves.nothing.set_visible(false);
+    shelves.categories.set_visible(!searching);
+    if !searching {
+        show_first(ui);
+        let read = ui.works.iter().filter(|w| w.english.is_some()).count();
+        shelves.status.set_text(&format!("{} texts, {} with English", grouped(ui.works.len() as i64), grouped(read as i64)));
+        return;
+    }
+    shelves.first.set_visible(false);
+    let chosen = shelves.english.active_name();
+    let all = matching(ui, &typed);
+    let found: Vec<usize> = all.iter().copied().filter(|&i| passes(&ui.works[i], chosen.as_deref())).collect();
+    for &i in found.iter().take(MOST) {
+        let work = &ui.works[i];
+        WORKS.add(ui, &shelves.found, i, &row(&work.title, &more(work)), work.file.clone());
+    }
+    // (The list would throw out a placeholder with its rows)
+    shelves.nothing.set_visible(found.is_empty());
+    shelves.nothing.set_text(&match all.len() {
+        0 => "No title or author like this".to_string(),
+        n => format!("{} found, but not with this English", texts(n)),
+    });
+    shelves.status.set_text(&match found.len() {
+        n if n > MOST => format!("The first {MOST} of {} found", texts(n)),
+        n => format!("{} found", texts(n)),
+    });
+    shelves.scroll.vadjustment().set_value(0.0);
 }
 
 pub fn connect(ui: &Rc<Ui>) {
@@ -230,24 +274,36 @@ pub fn connect(ui: &Rc<Ui>) {
     let weak = Rc::downgrade(ui);
     let filter = (weak.clone(), all.clone());
     shelves.categories.set_filter_func(move |row| {
-        let (Some(ui), Some((shelf, inside))) = (filter.0.upgrade(), filter.1.get(number(row))) else { return true };
-        inside.iter().any(|c| has_wanted(&ui, shelf, c))
+        let (Some(ui), Some((_, inside))) = (filter.0.upgrade(), filter.1.get(number(row))) else { return true };
+        inside.iter().any(|c| has_wanted(&ui, c))
     });
     let sift = {
         let weak = weak.clone();
         move || {
             if let Some(ui) = weak.upgrade() {
                 ui.shelves.categories.invalidate_filter();
-                show_first(&ui);
+                show_found(&ui);
             }
         }
     };
     let again = sift.clone();
     shelves.search.connect_search_changed(move |_| sift());
+    shelves.search.connect_stop_search(|search| search.set_text(""));
+    let enter = weak.clone();
+    shelves.search.connect_activate(move |_| {
+        if let Some(ui) = enter.upgrade() {
+            // The list may be a few letters behind
+            show_found(&ui);
+            if let Some(row) = ui.shelves.found.row_at_index(0) {
+                open_work(&ui, &ui.works[number(&row)].file);
+            }
+        }
+    });
     shelves.english.connect_active_name_notify(move |_| again());
     FIRST.arrange(&shelves.first);
     opens_works(ui, &shelves.first);
-    show_first(ui);
+    opens_works(ui, &shelves.found);
+    show_found(ui);
     shelves.categories.connect_row_activated(move |_, row| {
         match (weak.upgrade(), all.get(number(row))) {
             (Some(ui), Some((_, inside))) if inside.len() == 1 => show_works(&ui, &inside[0]),
@@ -255,8 +311,6 @@ pub fn connect(ui: &Rc<Ui>) {
             _ => {}
         }
     });
-    let read = ui.works.iter().filter(|w| w.english.is_some()).count();
-    shelves.status.set_text(&format!("{} texts, {} with English", grouped(ui.works.len() as i64), grouped(read as i64)));
 }
 
 fn grouped(n: i64) -> String {
@@ -284,26 +338,45 @@ fn texts(n: usize) -> String {
     if n == 1 { "1 text".into() } else { format!("{} texts", grouped(n as i64)) }
 }
 
-/// Whether a category has a text that the choice and the search above let through.
-fn has_wanted(ui: &Ui, shelf: &str, c: &Category) -> bool {
+/// Whether a category has a text that the choice above lets through.
+fn has_wanted(ui: &Ui, c: &Category) -> bool {
     let english = ui.shelves.english.active_name();
-    let wanted = bare(&ui.shelves.search.text());
-    c.works.iter().map(|&w| &ui.works[w]).any(|w| {
-        passes(w, english.as_deref()) && (wanted.is_empty() || bare(&format!("{shelf} {} {} {}", c.name, w.author, w.title)).contains(&wanted))
-    })
+    c.works.iter().any(|&w| passes(&ui.works[w], english.as_deref()))
+}
+
+/// What to list of a shelf: its categories, but one row for those that are
+/// parts of the same ("Prajñāpāramitā/Fragments"), with the parts inside.
+fn parts(inside: &[Category]) -> Vec<(String, Vec<Category>)> {
+    let mut out: Vec<(String, Vec<Category>)> = Vec::new();
+    for c in inside {
+        let Some((whole, part)) = c.name.split_once('/') else {
+            out.push((c.name.clone(), vec![c.clone()]));
+            continue;
+        };
+        let part = Category { name: part.into(), works: c.works.clone() };
+        match out.iter_mut().find(|(name, _)| name == whole) {
+            Some((_, parts)) => parts.push(part),
+            None => out.push((whole.into(), vec![part])),
+        }
+    }
+    out
 }
 
 /// The categories of a shelf that has more than one.
 fn show_categories(ui: &Rc<Ui>, shelf: &str, inside: &[Category]) {
     let list = gtk::ListBox::builder().css_classes(["navigation-sidebar"]).build();
     CATEGORIES.arrange(&list);
-    for (i, c) in inside.iter().enumerate().filter(|(_, c)| has_wanted(ui, shelf, c)) {
-        CATEGORIES.add(ui, &list, i, &row(&c.name, &texts(c.works.len())), format!("{shelf}/{}", c.name));
+    let all = parts(inside);
+    for (i, (name, parts)) in all.iter().enumerate().filter(|(_, (_, parts))| parts.iter().any(|c| has_wanted(ui, c))) {
+        let count = parts.iter().map(|c| c.works.len()).sum();
+        CATEGORIES.add(ui, &list, i, &row(name, &texts(count)), format!("{shelf}/{name}"));
     }
-    let (weak, inside) = (Rc::downgrade(ui), inside.to_vec());
+    let weak = Rc::downgrade(ui);
     list.connect_row_activated(move |_, row| {
-        if let Some(ui) = weak.upgrade() {
-            show_works(&ui, &inside[number(row)]);
+        let (Some(ui), (name, parts)) = (weak.upgrade(), &all[number(row)]) else { return };
+        match parts.as_slice() {
+            [one] => show_works(&ui, one),
+            parts => show_categories(&ui, name, parts),
         }
     });
     push(ui, shelf, &list);
@@ -342,26 +415,22 @@ fn show_first(ui: &Rc<Ui>) {
     list.remove_all();
     let starred = ui.settings.borrow().favorite_works.clone();
     let chosen = ui.shelves.english.active_name();
-    let wanted = bare(&ui.shelves.search.text());
     for (i, work) in ui.works.iter().enumerate().filter(|(_, w)| is_first(w, &starred)) {
-        if passes(work, chosen.as_deref()) && bare(&format!("{} {} {}", work.category, work.author, work.title)).contains(&wanted) {
+        if passes(work, chosen.as_deref()) {
             FIRST.add(ui, list, i, &row(&work.title, &more(work)), work.file.clone());
         }
     }
-    list.set_visible(list.first_child().is_some());
+    // A search takes their place
+    list.set_visible(list.first_child().is_some() && !ui.shelves.found.is_visible());
 }
 
 fn show_works(ui: &Rc<Ui>, category: &Category) {
     let list = gtk::ListBox::builder().css_classes(["navigation-sidebar"]).build();
     WORKS.arrange(&list);
     let chosen = ui.shelves.english.active_name();
-    let wanted = bare(&ui.shelves.search.text());
-    // Those that match the search, or all if the category itself does
-    let matches = |w: &Work| wanted.is_empty() || bare(&format!("{} {}", w.author, w.title)).contains(&wanted);
-    let some = category.works.iter().any(|&w| matches(&ui.works[w]));
     for &i in &category.works {
         let work = &ui.works[i];
-        if passes(work, chosen.as_deref()) && (!some || matches(work)) {
+        if passes(work, chosen.as_deref()) {
             WORKS.add(ui, &list, i, &row(&work.title, &more(work)), work.file.clone());
         }
     }
@@ -374,17 +443,6 @@ fn open_work(ui: &Rc<Ui>, file: &str) {
     ui.go(&format!("{file}/0"));
     if ui.library.is_collapsed() {
         ui.library.set_show_sidebar(false);
-    }
-}
-
-/// Titles that start with what was typed come first, then those where every
-/// word of it starts one.
-fn rank(key: &str, title: &str, words: &[String]) -> u8 {
-    let starts = |w: &String| key.split(|c: char| !c.is_alphanumeric()).any(|k| k.starts_with(w.as_str()));
-    match words.first() {
-        Some(first) if bare(title).starts_with(first.as_str()) => 0,
-        Some(_) if words.iter().all(starts) => 1,
-        _ => 2,
     }
 }
 
@@ -402,30 +460,18 @@ pub fn find(ui: &Rc<Ui>) {
     content.append(&scrolled(&list));
     let dialog = adw::Dialog::builder().title("Go to a text").content_width(520).content_height(460).child(&content).build();
 
-    let all: Rc<Vec<(String, String, String, String)>> = Rc::new(
-        ui.works
-            .iter()
-            .map(|w| {
-                let more = if w.author.is_empty() { w.category.clone() } else { format!("{} · {}", w.author, w.category) };
-                (bare(&format!("{} {}", w.author, w.title)), w.title.clone(), more, w.file.clone())
-            })
-            .collect(),
-    );
-    let fill = {
-        let (list, all) = (list.clone(), all.clone());
-        move |text: &str| {
-            list.remove_all();
-            let words: Vec<String> = bare(text).split_whitespace().map(String::from).collect();
-            let mut found: Vec<_> =
-                all.iter().filter(|(key, ..)| words.iter().all(|w| key.contains(w))).collect();
-            found.sort_by_key(|(key, title, ..)| rank(key, title, &words));
-            for (_, title, author, id) in found.into_iter().take(40) {
-                let row = row(title, author);
-                row.set_widget_name(id);
-                list.append(&row);
-            }
-            list.select_row(list.row_at_index(0).as_ref());
+    let weak = Rc::downgrade(ui);
+    let shown = list.clone();
+    let fill = move |text: &str| {
+        let Some(ui) = weak.upgrade() else { return };
+        shown.remove_all();
+        for work in matching(&ui, text).into_iter().take(40).map(|i| &ui.works[i]) {
+            let category = work.category.replace('/', " · ");
+            let row = row(&work.title, &if work.author.is_empty() { category } else { format!("{} · {category}", work.author) });
+            row.set_widget_name(&work.file);
+            shown.append(&row);
         }
+        shown.select_row(shown.row_at_index(0).as_ref());
     };
     fill("");
     entry.connect_search_changed(move |e| fill(&e.text()));
@@ -451,11 +497,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn titles_starting_with_the_words_come_first() {
-        let words = ["rep".to_string()];
-        assert_eq!(rank("plato republic", "Republic", &words), 0);
-        assert_eq!(rank("tertullian on repentance", "On Repentance", &words), 1);
-        assert_eq!(rank("ausonius protrepticus", "Protrepticus", &words), 2);
+    fn ours_and_the_starred_are_first() {
         let mut work = Work { id: 1, file: "a".into(), shelf: 0, category: String::new(), author: String::new(), title: String::new(), english: Some(Kind::Nexus) };
         assert!(!is_first(&work, &["b".into()]) && is_first(&work, &["a".into()]));
         work.english = Some(Kind::Ours);
@@ -464,7 +506,10 @@ mod tests {
         let order = [(0, "A".to_string()), (0, "B".to_string()), (1, "B".to_string())];
         let found = categories(&[work], &order, 0);
         assert!(found.len() == 1 && found[0].name == "B" && found[0].works == [0]);
+        let named = |name: &str| Category { name: name.into(), works: vec![0] };
+        let all = parts(&[named("P/One"), named("P/Two"), named("Sūtras")]);
+        assert_eq!(all.iter().map(|(name, p)| (name.as_str(), p.len())).collect::<Vec<_>>(), [("P", 2), ("Sūtras", 1)]);
+        assert_eq!(all[0].1[1].name, "Two");
         assert_eq!(grouped(60571), "60\u{202f}571");
-        assert_eq!(rank("vyasa mahabharata", "Mahābhārata", &["mahabh".to_string()]), 0);
     }
 }

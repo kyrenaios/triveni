@@ -6,8 +6,10 @@ a sister of Diptych, which has the Greek and Latin classics.
 
 - About 3,700 texts: the epics, poetry and drama, Buddhist scriptures and
   treatises, the Vedas, the Purāṇas, śāstra and tantra
-- Twelve shelves with categories inside, sorted by `tools/shelves.py`; above them
+- Eleven shelves with categories inside, sorted by `tools/shelves.py`; above them
   the starred texts, then those with a whole translation of ours
+- Search by title or author in the sidebar (or Ctrl+K), in Devanagari or in Roman
+  letters, with or without diacritics; "Shankara" and "Krishna" do as well
 - The title and the author in Devanagari or Roman letters by a click on them, in a
   typeface of their own; the genitives of the authors are in `src/authors.tsv`
 - Any number of versions side by side, with the Sanskrit or another language on

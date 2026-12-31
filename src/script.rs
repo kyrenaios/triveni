@@ -1,4 +1,7 @@
-//! Sanskrit from Roman letters (IAST) to Devanagari.
+//! Sanskrit from Roman letters (IAST) to Devanagari, and back.
+
+use std::collections::HashMap;
+use std::sync::LazyLock;
 
 const VOWELS: &[(&str, char, char)] = &[
     ("ai", 'ऐ', 'ै'), ("au", 'औ', 'ौ'), ("a", 'अ', '\0'), ("ā", 'आ', 'ा'), ("i", 'इ', 'ि'), ("ī", 'ई', 'ी'),
@@ -66,10 +69,19 @@ pub fn authors(names: &str) -> Vec<(String, bool)> {
         if !out.is_empty() {
             out.push((", ".to_string(), false));
         }
-        let genitive = AUTHORS.lines().filter_map(|l| l.split_once('\t')).find(|l| l.0 == name);
-        out.push(genitive.map_or_else(|| (name.to_string(), false), |(_, g)| (devanagari(g), true)));
+        out.push(genitive(name).map_or_else(|| (name.to_string(), false), |g| (devanagari(g), true)));
     }
     out
+}
+
+fn genitive(name: &str) -> Option<&'static str> {
+    static ALL: LazyLock<HashMap<&str, &str>> = LazyLock::new(|| AUTHORS.lines().filter_map(|l| l.split_once('\t')).collect());
+    ALL.get(name).copied()
+}
+
+/// The genitives of the names that have one, in Roman letters.
+pub fn genitives(names: &str) -> String {
+    names.split(", ").filter_map(genitive).collect::<Vec<_>>().join(" ")
 }
 
 /// `text` in Devanagari. What is no letter of Sanskrit stays; the spaces do,
@@ -122,6 +134,53 @@ pub fn devanagari(text: &str) -> String {
     out
 }
 
+/// `text` with its Devanagari in Roman letters. All else stays.
+pub fn from_devanagari(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    // After a consonant, which has an "a" unless something says otherwise
+    let mut open = false;
+    for c in text.chars() {
+        let sign = VOWELS.iter().find(|v| v.2 == c && c != '\0');
+        if std::mem::take(&mut open) && sign.is_none() && c != VIRAMA {
+            out.push('a');
+        }
+        if let Some((roman, _)) = CONSONANTS.iter().find(|k| k.1 == c) {
+            out.push_str(roman);
+            open = true;
+        } else if let Some((roman, ..)) = sign.or_else(|| VOWELS.iter().find(|v| v.1 == c)) {
+            out.push_str(roman);
+        } else {
+            match c {
+                VIRAMA => {}
+                'ं' | 'ँ' => out.push('ṃ'),
+                'ः' => out.push('ḥ'),
+                'ऽ' => out.push('\''),
+                '।' => out.push('/'),
+                '॥' => out.push_str("//"),
+                '०'..='९' => out.push((b'0' + (c as u32 - '०' as u32) as u8) as char),
+                c => out.push(c),
+            }
+        }
+    }
+    if open {
+        out.push('a');
+    }
+    out
+}
+
+/// What is being typed, in Roman letters: a word that ends in a consonant of
+/// Devanagari may go on with any vowel, so it has no "a" there.
+pub fn unfinished(text: &str) -> String {
+    let word = |w: &str| {
+        let mut roman = from_devanagari(w);
+        if w.ends_with(|c| CONSONANTS.iter().any(|k| k.1 == c)) {
+            roman.pop();
+        }
+        roman
+    };
+    text.split_whitespace().map(word).collect::<Vec<_>>().join(" ")
+}
+
 /// Sanskrit in Roman letters as it is printed: bars for slashes. (Dandas are
 /// in no Roman typeface, and those of another would push the lines apart.)
 pub fn roman(text: &str) -> String {
@@ -172,6 +231,16 @@ mod tests {
         assert_eq!(shown("Vinayasūtra"), "विनयसूत्र");
         assert_eq!(shown("Daśarūpaka with Avaloka (chapters 1–2: Rasa)"), "दशरूपक with अवलोक (chapters 1–2: Rasa)");
         assert_eq!(title("Buddhacarita (canto 15)")[1], (" (canto 15)".to_string(), false));
+    }
+
+    #[test]
+    fn devanagari_becomes_roman_again() {
+        for text in ["evaṃ mayā śrutam // 12 //", "vāgarthāviva", "so 'pi kaiḥ aiśvarya", "kṛṣṇa ṛṣi kḷpta pūjā jñāna aṣṭādaśa"] {
+            assert_eq!(from_devanagari(&devanagari(text)), text);
+        }
+        assert_eq!(from_devanagari("Diamond सूत्र"), "Diamond sūtra");
+        assert_eq!(unfinished("काल"), "kāl");
+        assert_eq!(unfinished("कालि मेघ"), "kāli megh");
     }
 
     #[test]

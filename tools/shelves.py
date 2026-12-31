@@ -11,19 +11,18 @@ import re
 import sqlite3
 import sys
 
-# The shelves in order, and the categories of each with the prefixes of their files
+# The shelves in order, and the categories of each with the prefixes of their files.
+# "A/B" is a part B of the category A.
 SHELVES = [
     ("Epics", [("Mahābhārata", "GE07"), ("Rāmāyaṇa", "GE09 ramayana")]),
     ("Poetry and drama", [
         ("Poetry", "GK19"), ("Drama", "GK20"), ("Stories", "GK21"), ("Sayings", "GK22"), ("Chronicles", "GK23"),
         ("Poetics", "GK16"), ("Metre", "GK17"), ("Dramaturgy and music", "GK18"),
     ]),
-    ("Prajñāpāramitā", [
-        ("Śatasāhasrikā (100,000 lines)", "K02"), ("Pañcaviṃśatisāhasrikā (25,000 lines)", "K03"),
-        ("Aṣṭādaśasāhasrikā (18,000 lines)", "K05"), ("Aṣṭasāhasrikā (8,000 lines)", ""),
-        ("Shorter sūtras", "K06"), ("Fragments", "K07"), ("Commentaries", "T03"),
-    ]),
     ("Buddhist scriptures", [
+        ("Prajñāpāramitā/Śatasāhasrikā (100,000 lines)", "K02"), ("Prajñāpāramitā/Pañcaviṃśatisāhasrikā (25,000 lines)", "K03"),
+        ("Prajñāpāramitā/Aṣṭādaśasāhasrikā (18,000 lines)", "K05"), ("Prajñāpāramitā/Aṣṭasāhasrikā (8,000 lines)", ""),
+        ("Prajñāpāramitā/Shorter sūtras", "K06"), ("Prajñāpāramitā/Fragments", "K07"), ("Prajñāpāramitā/Commentaries", "T03"),
         ("Sūtras", "K10 K14"), ("Ratnakūṭa", "K08"), ("Avataṃsaka", "K09"), ("Jātakas and avadānas", "T09"), ("Vinaya", "K01 T08"),
     ]),
     ("Buddhist treatises", [
@@ -51,10 +50,10 @@ SHELVES = [
 ]
 # Texts that their prefix would put in the wrong place
 MOVED = {
-    "Aṣṭasāhasrikā (8,000 lines)": "K05_bsu049_u",
-    "Pañcaviṃśatisāhasrikā (25,000 lines)": "K07_pplg202u",
-    "Shorter sūtras": "K02_bsu057_u",
-    "Commentaries": "K07_atrisatu",
+    "Prajñāpāramitā/Aṣṭasāhasrikā (8,000 lines)": "K05_bsu049_u",
+    "Prajñāpāramitā/Pañcaviṃśatisāhasrikā (25,000 lines)": "K07_pplg202u",
+    "Prajñāpāramitā/Shorter sūtras": "K02_bsu057_u",
+    "Prajñāpāramitā/Commentaries": "K07_atrisatu",
     "Sūtras": "K07_bsu033_u K07_sukhvylu",
     "Jātakas and avadānas": "K14_mhvastuu K14_svabhupu K14_ahovk1_u K14_ahovk2_u K14_ratnml_u T17_kukalpmu",
     "Madhyamaka": "T16_madhyamakavu T10_ratnavali-phutshang2024 T10_nrat_1_u T10_bsa025_u T10_nrat_2_u T10_nrat_4_u",
