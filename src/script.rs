@@ -3,6 +3,10 @@
 use std::collections::HashMap;
 use std::sync::LazyLock;
 
+use std::ops::Range;
+
+use crate::markup::word_ranges;
+
 const VOWELS: &[(&str, char, char)] = &[
     ("ai", 'ऐ', 'ै'), ("au", 'औ', 'ौ'), ("a", 'अ', '\0'), ("ā", 'आ', 'ा'), ("i", 'इ', 'ि'), ("ī", 'ई', 'ी'),
     ("u", 'उ', 'ु'), ("ū", 'ऊ', 'ू'), ("ṛ", 'ऋ', 'ृ'), ("ṝ", 'ॠ', 'ॄ'), ("ḷ", 'ऌ', 'ॢ'), ("ḹ", 'ॡ', 'ॣ'),
@@ -210,6 +214,51 @@ pub fn devanagari(text: &str) -> String {
     out
 }
 
+/// The Sanskrit of a row as it is shown, and where each word of `text` is in
+/// it, in characters.
+///
+/// Roman letters keep words apart that Devanagari writes together: "sarvair
+/// arhadbhiḥ" is सर्वैरर्हद्भिः. The spaces of `text` record the words, and two
+/// of them may share a letter here.
+pub fn written(text: &str, in_devanagari: bool) -> (String, Vec<Range<usize>>) {
+    let shown = bound(&if in_devanagari { devanagari(text) } else { roman(text) });
+    let words = word_ranges(&shown);
+    if !in_devanagari {
+        return (shown, words);
+    }
+    let shown: Vec<char> = shown.chars().collect();
+    let letter = |c: char| VOWELS.iter().any(|v| v.1 == c) || CONSONANTS.iter().any(|k| k.1 == c);
+    let mut out: Vec<char> = Vec::with_capacity(shown.len());
+    let mut places: Vec<Range<usize>> = Vec::with_capacity(words.len());
+    let mut before = 0;
+    for word in words {
+        let (gap, first) = (&shown[before..word.start], shown[word.start]);
+        before = word.end;
+        let joined = gap == [' '] && out.last() == Some(&VIRAMA) && letter(first);
+        if !joined {
+            out.extend(gap);
+        }
+        let mut start = out.len();
+        let mut rest = &shown[word];
+        if let Some(vowel) = VOWELS.iter().find(|v| joined && v.1 == first) {
+            // The consonant takes the vowel, and is of both words
+            out.pop();
+            start = out.len() - 1;
+            if vowel.2 != '\0' {
+                out.push(vowel.2);
+            }
+            if let Some(last) = places.last_mut() {
+                last.end = out.len();
+            }
+            rest = &rest[1..];
+        }
+        out.extend(rest);
+        places.push(start..out.len());
+    }
+    out.extend(&shown[before..]);
+    (out.into_iter().collect(), places)
+}
+
 /// `text` with its Devanagari in Roman letters. All else stays.
 pub fn from_devanagari(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
@@ -280,6 +329,22 @@ pub fn bound(text: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn devanagari_joins_what_roman_keeps_apart() {
+        let see = |text: &str| {
+            let (shown, places) = written(text, true);
+            assert_eq!(places.len(), text.split_whitespace().count());
+            let words: Vec<String> = places.iter().map(|p| shown.chars().skip(p.start).take(p.len()).collect()).collect();
+            (shown, words.join(" "))
+        };
+        assert_eq!(see("sarvair arhadbhiḥ kṣīṇa"), ("सर्वैरर्हद्भिः क्षीण".into(), "सर्वैर रर्हद्भिः क्षीण".into()));
+        assert_eq!(see("evam eva tat sarvam"), ("एवमेव तत्सर्वम्".into(), "एवमे मेव तत् सर्वम्".into()));
+        // One vowel between two consonants; the ends of lines and sentences
+        assert_eq!(see("tad u ha").0, "तदु ह");
+        assert_eq!(see("āsīt / tat\nevam // 3 //").0, "आसीत्\u{a0}। तत्\nएवम्\u{a0}॥\u{a0}३\u{a0}॥");
+        assert_eq!(written("tat sarvam", false), ("tat sarvam".into(), vec![0..3, 4..10]));
+    }
 
     #[test]
     fn dandas_stay_with_their_word() {

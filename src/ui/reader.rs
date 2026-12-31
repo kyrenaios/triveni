@@ -424,34 +424,36 @@ fn cell(cell: &Cell, lang: &str, wylie: bool) -> (Vec<&'static str>, &'static st
     }
 }
 
-/// The Sanskrit of a row as it is shown.
-fn sanskrit(text: &str, devanagari: bool) -> String {
-    script::bound(&if devanagari { script::devanagari(text) } else { script::roman(text) })
-}
-
 /// A quotation of the text or of a version, for a note.
 pub fn quoted(ui: &Ui, page: &Page, side: &str, quote: &str) -> gtk::Label {
     let devanagari = ui.settings.borrow().in_devanagari;
     if side.is_empty() {
-        return label(&sanskrit(quote, devanagari), &[if devanagari { "devanagari" } else { "sanskrit" }, "strong"]);
+        return label(&script::written(quote, devanagari).0, &[if devanagari { "devanagari" } else { "sanskrit" }, "strong"]);
     }
     let lang = page.versions.iter().find(|v| v.name == side).map_or("en", |v| &v.lang);
     label(quote, &[cell(&Cell::Text(String::new()), lang, false).0[0], "strong"])
 }
 
-/// The words of `text` that `chosen` touches, by their numbers.
-fn touched(text: &str, chosen: &Range<usize>) -> Option<Range<usize>> {
-    let mut hit = markup::word_ranges(text).into_iter().enumerate().filter(|(_, w)| w.start < chosen.end && chosen.start < w.end).map(|w| w.0);
-    let first = hit.next()?;
-    Some(first..hit.last().unwrap_or(first) + 1)
+/// The words at these places that `chosen` touches, by their numbers.
+pub fn touched(words: &[Range<usize>], chosen: &Range<usize>) -> Option<Range<usize>> {
+    let meets = |w: &Range<usize>| w.start < chosen.end && chosen.start < w.end;
+    // A letter that two words share does not choose both of them
+    let own = |i: usize| {
+        let before = if i > 0 { words[i - 1].end } else { 0 };
+        let after = words.get(i + 1).map_or(usize::MAX, |w| w.start);
+        words[i].start.max(before)..words[i].end.min(after)
+    };
+    let all: Vec<usize> = (0..words.len()).filter(|&i| meets(&words[i])).collect();
+    let mut hit = all.iter().filter(|&&i| own(i).is_empty() || meets(&own(i))).peekable();
+    let hit: Vec<usize> = if hit.peek().is_some() { hit.copied().collect() } else { all };
+    Some(*hit.first()?..hit.last()? + 1)
 }
 
 /// From characters of one form of a text to those of another that has the
-/// same words.
-fn across(from: &str, to: &str, chosen: &Range<usize>) -> Option<Range<usize>> {
+/// same words, by the places of the words.
+fn across(from: &[Range<usize>], to: &[Range<usize>], chosen: &Range<usize>) -> Option<Range<usize>> {
     let words = touched(from, chosen)?;
-    let there = markup::word_ranges(to);
-    Some(there.get(words.start)?.start..there.get(words.end - 1)?.end)
+    Some(to.get(words.start)?.start..to.get(words.end - 1)?.end)
 }
 
 /// The characters of the text of a row that are at these on the screen.
@@ -462,7 +464,8 @@ fn in_text(ui: &Ui, shown: &gtk::Label, row: usize, side: &str, chosen: Range<us
     if side.is_empty() {
         // A word, whatever of it was chosen
         let point = if chosen.is_empty() { chosen.start..chosen.start + 1 } else { chosen };
-        return across(&shown, &text, &point);
+        let (_, places) = script::written(&page.rows[row].text, ui.settings.borrow().in_devanagari);
+        return across(&places, &markup::word_ranges(&text), &point);
     }
     if !shown.ends_with(&text) || text.is_empty() {
         return None;
@@ -604,6 +607,7 @@ fn heading(ui: &Rc<Ui>, page: &Page) -> gtk::Box {
 /// Lay the marks of the edition and those of the reader over a row.
 fn dress(ui: &Ui, page: &Page, i: usize, line: &Line) {
     let palette = ui.settings.borrow().palette.clone();
+    let devanagari = ui.settings.borrow().in_devanagari;
     let dark = adw::StyleManager::default().is_dark();
     let (second, accent) = (theme::mark(&palette, dark), theme::accent(&palette, dark));
     let here = ui.desk.here.borrow();
@@ -611,11 +615,12 @@ fn dress(ui: &Ui, page: &Page, i: usize, line: &Line) {
     let mut whole = spots().any(|(_, s)| s.lines > 0 && s.has_row(i));
     for text in &line.texts {
         let shown = markup::plain(&text.markup);
+        let places = if text.side.is_empty() { script::written(&page.rows[i].text, devanagari).1 } else { Vec::new() };
         let mut looks: Vec<(Range<usize>, markup::Style)> = Vec::new();
         let mut marks = Vec::new();
         for (note, spot) in spots().filter(|(_, s)| s.lines == 0 && s.row == i && s.side == text.side) {
             let own = notes::text(page, i, &text.side);
-            let range = if text.side.is_empty() { across(&own, &shown, &spot.words) } else { (own == shown).then(|| spot.words.clone()) };
+            let range = if text.side.is_empty() { across(&markup::word_ranges(&own), &places, &spot.words) } else { (own == shown).then(|| spot.words.clone()) };
             let Some(range) = range else {
                 whole = true;
                 continue;
@@ -628,13 +633,12 @@ fn dress(ui: &Ui, page: &Page, i: usize, line: &Line) {
             marks.push((range, note.id));
         }
         if text.side.is_empty() {
-            let words = markup::word_ranges(&shown);
             for (n, mark) in &page.rows[i].marks {
                 let look: markup::Style = match mark {
                     Mark::Added => vec![("foreground", second.into())],
                     Mark::Varies => vec![("underline", "single".into()), ("underline_color", second.into())],
                 };
-                looks.extend(words.get(*n).map(|w| (w.clone(), look)));
+                looks.extend(places.get(*n).map(|w| (w.clone(), look)));
             }
             looks.extend(markup::editorial(&shown).into_iter().map(|r| (r, vec![("alpha", "55%".to_string())])));
         }
@@ -729,7 +733,7 @@ fn row(ui: &Rc<Ui>, page: &Rc<Page>, i: usize, order: &[Option<usize>]) -> gtk::
     for v in order {
         let Some(v) = *v else {
             let text = &page.rows[i].text;
-            let shown = sanskrit(text, devanagari);
+            let (shown, _) = script::written(text, devanagari);
             let source = label("", &[if devanagari { "devanagari" } else { "sanskrit" }, "strong"]);
             source.set_selectable(true);
             let readings = page.readings(i);
@@ -779,13 +783,16 @@ mod tests {
 
     #[test]
     fn a_choice_goes_from_one_script_to_the_other() {
-        let text = "tat kasya hetoḥ? // 3 //";
-        let shown = sanskrit(text, true);
-        let at = shown.chars().position(|c| c == 'य').unwrap();
-        assert_eq!(across(&shown, text, &(at..at + 1)), Some(4..9));
-        let back = across(text, &shown, &(4..9)).unwrap();
-        assert_eq!(shown.chars().skip(back.start).take(back.len()).collect::<String>(), "कस्य");
-        assert_eq!(across(&shown, text, &(3..3)), None);
+        let text = "sarvair arhadbhir eva // 3 //";
+        let (shown, there) = script::written(text, true);
+        let here = markup::word_ranges(text);
+        let at = shown.chars().position(|c| c == 'ह').unwrap();
+        assert_eq!(across(&there, &here, &(at..at + 1)), Some(8..17));
+        let back = across(&here, &there, &(8..17)).unwrap();
+        assert_eq!(shown.chars().skip(back.start).take(back.len()).collect::<String>(), "रर्हद्भिरे");
+        // Up to the letter that both have, and that letter alone
+        assert_eq!(touched(&there, &(0..there[0].end)), Some(0..1));
+        assert_eq!(touched(&there, &(there[1].start..there[0].end)), Some(0..2));
     }
 
     #[test]

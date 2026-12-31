@@ -104,6 +104,12 @@ that passage, and opens without the AI.
 
 Notes and saved questions are in `~/.local/share/triveni/notes.sqlite`: back it up.
 
+## Words written together
+
+The texts are kept in Roman letters with a space between words, also where sandhi
+joins them: `sarvair arhadbhiḥ`. Devanagari writes them together, सर्वैरर्हद्भिः, and
+the spaces tell the dictionary and the notes which words are in it.
+
 ## Other editions
 
 The Buddhacarita notes where Cowell's edition differs from Johnston's, which is

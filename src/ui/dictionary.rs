@@ -7,6 +7,7 @@ use super::Ui;
 use adw::prelude::*;
 use gtk::{gdk, glib};
 use triveni::dictionary::{self, Dictionary};
+use std::ops::Range;
 use triveni::markup::escape;
 use triveni::notes::Spot;
 use triveni::store::{Page, Word};
@@ -294,21 +295,21 @@ struct Asked {
     readings: Vec<String>,
 }
 
-/// The word of this number in the row, and the words that the analysis has for
-/// it.
-fn words_at(page: &Page, row: usize, number: usize) -> Option<Asked> {
+/// The words of these numbers in the row, which may be written together, and
+/// those that the analysis has for them.
+fn words_at(page: &Page, row: usize, numbers: Range<usize>) -> Option<Asked> {
     let at = row;
     let row = &page.rows[row];
     let written: Vec<&str> = row.text.split_whitespace().collect();
     let forms: Vec<&str> = row.words.iter().map(|w| w.form.as_str()).collect();
-    let word = written.get(number)?.trim_matches(|c: char| !c.is_alphabetic() && c != '\'');
+    let word = written.get(numbers.clone())?.join(" ");
+    let word = word.trim_matches(|c: char| !c.is_alphabetic() && c != '\'');
     if !word.contains(char::is_alphabetic) {
         return None;
     }
-    let range = triveni::align::align(&written, &forms).into_iter().nth(number)?;
-    let words = row.words[range].to_vec();
-    let marked = row.marks.iter().any(|m| m.0 == number);
-    let readings = page.readings(at).into_iter().filter(|r| marked && (r.contains(word) || r.starts_with("Only"))).collect();
+    let words: Vec<Word> = triveni::align::align(&written, &forms).into_iter().skip(numbers.start).take(numbers.len()).flat_map(|r| row.words[r].to_vec()).collect();
+    let marked = row.marks.iter().any(|m| numbers.contains(&m.0));
+    let readings = page.readings(at).into_iter().filter(|r| marked && (word.split(' ').any(|w| r.contains(w)) || r.starts_with("Only"))).collect();
     Some(Asked { written: word.into(), parsed: !words.is_empty(), words, readings })
 }
 
@@ -356,9 +357,13 @@ pub fn watch(ui: &Rc<Ui>, text: &gtk::Label, words: Words, of_text: Option<(usiz
             glib::idle_add_local_once(move || {
                 let (Some(ui), Some(text)) = (weak.upgrade(), of.upgrade()) else { return };
                 let spot = of_text.and_then(|(row, side)| super::reader::chosen(&ui, &text, row, &side));
-                let found = selected(&text).and_then(|(word, number, byte, at)| {
+                let devanagari = ui.settings.borrow().in_devanagari;
+                let found = selected(&text).and_then(|(word, chosen, byte, at)| {
                     let asked = match &words {
-                        Words::Row(page, row) => words_at(page, *row, number)?,
+                        Words::Row(page, row) => {
+                            let (_, places) = triveni::script::written(&page.rows[*row].text, devanagari);
+                            words_at(page, *row, super::reader::touched(&places, &chosen)?)?
+                        },
                         Words::Marked if is_marked(&text, byte) => Asked { written: word, ..Default::default() },
                         Words::Marked | Words::No => return None,
                     };
@@ -378,9 +383,9 @@ pub fn watch(ui: &Rc<Ui>, text: &gtk::Label, words: Words, of_text: Option<(usiz
     text.add_controller(events);
 }
 
-/// The word where the selection of a label starts, which of its words that is,
+/// The word where the selection of a label starts, what is selected of it,
 /// its first byte, and where it is on the label.
-fn selected(text: &gtk::Label) -> Option<(String, usize, i32, gdk::Rectangle)> {
+fn selected(text: &gtk::Label) -> Option<(String, Range<usize>, i32, gdk::Rectangle)> {
     let (from, to) = text.selection_bounds()?;
     let chars: Vec<char> = text.text().chars().collect();
     let (from, to) = (from.min(to) as usize, from.max(to) as usize);
@@ -392,7 +397,6 @@ fn selected(text: &gtk::Label) -> Option<(String, usize, i32, gdk::Rectangle)> {
     if chars[from..to.max(from)].iter().filter(|c| c.is_whitespace()).count() > 1 {
         return None;
     }
-    let number = chars[..start].iter().collect::<String>().split_whitespace().count();
     let word: String = chars[start..end].iter().collect();
     let word = word.trim_matches(|c: char| !c.is_alphabetic()).to_string();
     let byte = |n: usize| chars[..n].iter().map(|c| c.len_utf8()).sum::<usize>() as i32;
@@ -401,7 +405,7 @@ fn selected(text: &gtk::Label) -> Option<(String, usize, i32, gdk::Rectangle)> {
     let (first, last) = (layout.index_to_pos(byte(start)), layout.index_to_pos(byte(end)));
     let scale = gtk::pango::SCALE;
     let width = if last.y() == first.y() { last.x() - first.x() } else { first.width() };
-    Some((word, number, byte(from), gdk::Rectangle::new(x + first.x() / scale, y + first.y() / scale, (width / scale).max(1), first.height() / scale)))
+    Some((word, from..to.min(end), byte(from), gdk::Rectangle::new(x + first.x() / scale, y + first.y() / scale, (width / scale).max(1), first.height() / scale)))
 }
 
 /// Where the selection of a label starts, on the label.
