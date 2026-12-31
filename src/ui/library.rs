@@ -143,7 +143,7 @@ impl Library {
         let scroll = scrolled(&lists);
         let search = gtk::SearchEntry::builder().placeholder_text("Text or author").build();
         let english = adw::ToggleGroup::builder().css_classes(["flat", "filter"]).build();
-        for (name, label) in [("all", "All"), ("any", "English"), ("human", "Printed")] {
+        for (name, label) in [("all", "All"), ("any", "English"), ("human", "Printed"), ("recent", "Recent")] {
             english.add(adw::Toggle::builder().name(name).label(label).build());
         }
         english.set_active_name(Some("all"));
@@ -235,20 +235,27 @@ pub fn show_found(ui: &Rc<Ui>) {
     let shelves = &ui.shelves;
     let typed = shelves.search.text();
     let searching = !typed.trim().is_empty();
+    let chosen = shelves.english.active_name();
+    let recent = chosen.as_deref() == Some("recent");
     shelves.found.remove_all();
-    shelves.found.set_visible(searching);
+    shelves.found.set_visible(searching || recent);
     shelves.nothing.set_visible(false);
-    shelves.categories.set_visible(!searching);
-    if !searching {
+    shelves.categories.set_visible(!searching && !recent);
+    if !searching && !recent {
         show_first(ui);
         let read = ui.works().iter().filter(|w| w.english.is_some()).count();
         shelves.status.set_text(&format!("{} texts, {} with English", grouped(ui.works().len() as i64), grouped(read as i64)));
         return;
     }
     shelves.first.set_visible(false);
-    let chosen = shelves.english.active_name();
-    let all = matching(ui, &typed);
-    let found: Vec<usize> = all.iter().copied().filter(|&i| passes(&ui.works()[i], chosen.as_deref())).collect();
+    let all = if searching { matching(ui, &typed) } else { (0..ui.works().len()).collect() };
+    let found: Vec<usize> = if recent {
+        let works = ui.works();
+        let place: std::collections::HashMap<&str, usize> = all.iter().map(|&i| (works[i].file.as_str(), i)).collect();
+        ui.settings.borrow().recent.iter().filter_map(|f| place.get(f.as_str()).copied()).collect()
+    } else {
+        all.iter().copied().filter(|&i| passes(&ui.works()[i], chosen.as_deref())).collect()
+    };
     for &i in found.iter().take(MOST) {
         let work = &ui.works()[i];
         WORKS.add(ui, &shelves.found, i, &row(&work.title, &more(work)), work.file.clone());
@@ -256,14 +263,31 @@ pub fn show_found(ui: &Rc<Ui>) {
     // (The list would throw out a placeholder with its rows)
     shelves.nothing.set_visible(found.is_empty());
     shelves.nothing.set_text(&match all.len() {
+        _ if recent && !searching => "The texts you open are listed here".to_string(),
+        n if recent && n > 0 => format!("{} found, but none opened lately", texts(n)),
         0 => "No title or author like this".to_string(),
         n => format!("{} found, but not with this English", texts(n)),
     });
     shelves.status.set_text(&match found.len() {
         n if n > MOST => format!("The first {MOST} of {} found", texts(n)),
+        n if recent && !searching => format!("{} opened lately", texts(n)),
         n => format!("{} found", texts(n)),
     });
     shelves.scroll.vadjustment().set_value(0.0);
+}
+
+/// A text was opened: it is the first of the recent ones.
+pub fn opened(ui: &Rc<Ui>) {
+    if ui.shelves.english.active_name().as_deref() != Some("recent") {
+        return;
+    }
+    // Not under the click that opens it
+    let weak = Rc::downgrade(ui);
+    gtk::glib::idle_add_local_once(move || {
+        if let Some(ui) = weak.upgrade() {
+            show_found(&ui);
+        }
+    });
 }
 
 pub fn connect(ui: &Rc<Ui>) {

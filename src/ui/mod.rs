@@ -421,7 +421,14 @@ impl Ui {
         ask::clear(self);
         self.window.set_title(Some(&format!("{} — Triveṇī", page.work.title)));
         self.settings.borrow_mut().last = format!("{file}/{n}");
+        let new = self.settings.borrow().recent.first().is_none_or(|f| f != file);
+        if new {
+            self.settings.borrow_mut().opened(file);
+        }
         self.settings.borrow().save();
+        if new {
+            library::opened(self);
+        }
     }
 
     fn turn_page(self: &Rc<Self>, by: i32) {

@@ -440,6 +440,7 @@ impl Store {
         let Some((label, sanskrit, words, before)) = found else { return Ok(None) };
         let words = words.map(|w| unpack(&w)).transpose()?.unwrap_or_default();
         let sanskrit = unpack(&sanskrit)?;
+        let numbers: Vec<String> = sanskrit.as_array().into_iter().flatten().map(|r| text(&r[0])).collect();
         let mut rows: Vec<Row> = Vec::new();
         for (i, r) in sanskrit.as_array().into_iter().flatten().enumerate() {
             let own = text(&r[0]);
@@ -489,9 +490,11 @@ impl Store {
         }
         // The signs of the e-text went into its translations
         let english = versions.iter().zip(&mut cells).filter(|(v, _)| v.lang == "en");
-        for cell in english.flat_map(|(_, cells)| cells) {
-            if let Cell::Text(t) | Cell::Nexus(t) = cell {
-                *t = crate::markup::untagged(t);
+        for (_, cells) in english {
+            for (cell, own) in cells.iter_mut().zip(&numbers) {
+                if let Cell::Text(t) | Cell::Nexus(t) = cell {
+                    *t = crate::markup::untagged(t, own);
+                }
             }
         }
         Ok(Some(Page { work, n, label, verse, parsed, rows, versions, cells, about: serde_json::from_str(&about)? }))
@@ -637,7 +640,7 @@ pub mod tests {
         let (mut all, mut changed, mut left, mut cut) = (0, 0, Vec::new(), Vec::new());
         for body in query.query_map([], |r| r.get::<_, Vec<u8>>(0)).unwrap() {
             for t in unpack(&body.unwrap()).unwrap().as_array().unwrap().iter().filter_map(Value::as_str) {
-                let now = crate::markup::untagged(t);
+                let now = crate::markup::untagged(t, "");
                 all += 1;
                 changed += (now != t) as usize;
                 if now.trim_end().ends_with(['|', '/', '॥']) || now.contains("_1.") {

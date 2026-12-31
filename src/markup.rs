@@ -271,8 +271,25 @@ fn is_reference(word: &str) -> bool {
 }
 
 /// A translation without the references and verse numbers that it took over
-/// from the end of its Sanskrit. Numbers between verses stay.
-pub fn untagged(text: &str) -> String {
+/// from the end of its Sanskrit. Numbers between verses stay, and so do
+/// citations: what is in brackets goes only with `own`, the verse's number.
+pub fn untagged(text: &str, own: &str) -> String {
+    let text = unbarred(text);
+    let end = text.trim_end_matches([' ', '.']);
+    let inside = end.strip_suffix([')', ']']).and_then(|t| t.rfind(['(', '[']).map(|at| (at, &t[at + 1..])));
+    if let Some((at, inside)) = inside
+        && !own.is_empty()
+        && inside.chars().count() < 40
+        && let Some(name) = inside.trim_end_matches(|c: char| c.is_ascii_lowercase()).replace(',', ".").strip_suffix(own)
+        && !name.ends_with(|c: char| c.is_ascii_digit() || c == '.')
+        && !text[..at].trim().is_empty()
+    {
+        return unbarred(text[..at].trim_end());
+    }
+    text
+}
+
+fn unbarred(text: &str) -> String {
     let bar = |c: char| "/|॥".contains(c);
     let bars = |w: &str| !w.is_empty() && w.chars().all(bar);
     let mut out: Vec<&str> = Vec::new();
@@ -424,6 +441,17 @@ mod tests {
     }
 
     #[test]
+    fn a_bracket_with_the_number_of_the_verse_is_a_tag() {
+        assert_eq!(untagged("within his body. (BharŚt 1.2)", "1.2"), "within his body.");
+        assert_eq!(untagged("within his body. (BharSt 1,2ab). //", "1.2"), "within his body.");
+        assert_eq!(untagged("daughter’s husband. (26) [Verse 22]", "22"), "daughter’s husband. (26)");
+        for cited in ["he said (Pāṇini 7.2.76).", "he said (BhG 11.2)", "(BharSt 1.2)", "a (king) 1.2"] {
+            assert_eq!(untagged(cited, "1.2"), cited);
+        }
+        assert_eq!(untagged("he said (Rām 1.2)", ""), "he said (Rām 1.2)");
+    }
+
+    #[test]
     fn a_translation_has_no_tags() {
         for (tagged, bare) in [
             ("he is adorned. // BharSt_1.4 //", "he is adorned."),
@@ -439,7 +467,7 @@ mod tests {
             ("he and/or she, snake_case", "he and/or she, snake_case"),
             ("||| 1 ||", "||| 1 ||"),
         ] {
-            assert_eq!(untagged(tagged), bare);
+            assert_eq!(untagged(tagged, ""), bare);
         }
     }
 }

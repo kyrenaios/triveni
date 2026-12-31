@@ -56,6 +56,8 @@ pub struct Settings {
     /// The names of the favorite categories and works in the library.
     pub favorite_categories: Vec<String>,
     pub favorite_works: Vec<String>,
+    /// The texts that were opened, the last one first.
+    pub recent: Vec<String>,
     /// The versions shown of a text, where they were chosen: by its name.
     pub versions: BTreeMap<String, Vec<String>>,
     /// The page read last: the text and the number of the page.
@@ -107,6 +109,7 @@ impl Default for Settings {
             orchestrators: false,
             favorite_categories: Vec::new(),
             favorite_works: Vec::new(),
+            recent: Vec::new(),
             versions: BTreeMap::new(),
             last: "SA_K06_bsu051_u/0".into(),
         }
@@ -165,6 +168,7 @@ impl Settings {
             orchestrators: v["orchestrators"].as_bool().unwrap_or(d.orchestrators),
             favorite_categories: list("favorite_categories"),
             favorite_works: list("favorite_works"),
+            recent: list("recent"),
             versions: v["versions"]
                 .as_object()
                 .into_iter()
@@ -187,7 +191,7 @@ impl Settings {
             "column": self.column, "share": self.share,
             "card_width": self.card_width, "card_height": self.card_height,
             "model": self.model, "orchestrators": self.orchestrators, "last": self.last,
-            "favorite_categories": self.favorite_categories, "favorite_works": self.favorite_works,
+            "favorite_categories": self.favorite_categories, "favorite_works": self.favorite_works, "recent": self.recent,
             "versions": self.versions,
         })
     }
@@ -220,6 +224,15 @@ impl Settings {
     }
 }
 
+impl Settings {
+    /// Note that a text was opened.
+    pub fn opened(&mut self, file: &str) {
+        self.recent.retain(|f| f != file);
+        self.recent.insert(0, file.into());
+        self.recent.truncate(100);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -242,5 +255,12 @@ mod tests {
         assert_eq!(Settings::from_json(&json!({"sanskrit_size": 900})).sanskrit_size, 48.0);
         assert_eq!(Settings::from_json(&json!({"share": 7, "column": -1})).share, SHARE.1);
         assert_eq!(Settings::from_json(&json!({"share": 7, "column": -1})).column, COLUMN.0);
+    }
+
+    #[test]
+    fn the_last_text_opened_is_first() {
+        let mut s = Settings::default();
+        ["a", "b", "c", "a"].iter().for_each(|f| s.opened(f));
+        assert_eq!(s.recent, ["a", "c", "b"]);
     }
 }
