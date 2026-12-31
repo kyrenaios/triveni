@@ -487,6 +487,13 @@ impl Store {
             versions.insert(0, Version { n: 0, lang: "en".into(), name: OURS.into(), by, kind: Kind::Ours, filled });
             cells.insert(0, ours);
         }
+        // The signs of the e-text went into its translations
+        let english = versions.iter().zip(&mut cells).filter(|(v, _)| v.lang == "en");
+        for cell in english.flat_map(|(_, cells)| cells) {
+            if let Cell::Text(t) | Cell::Nexus(t) = cell {
+                *t = crate::markup::untagged(t);
+            }
+        }
         Ok(Some(Page { work, n, label, verse, parsed, rows, versions, cells, about: serde_json::from_str(&about)? }))
     }
 }
@@ -619,5 +626,31 @@ pub mod tests {
         page.as_printed();
         assert_eq!(page.rows[0].text, "bata sa bata ayam mañjuśrīḥ evam,");
         assert!(page.readings(0).is_empty());
+    }
+
+    /// Over a whole library: TRIVENI_LIBRARY=… cargo test tags_left -- --ignored --nocapture
+    #[test]
+    #[ignore]
+    fn tags_left() {
+        let db = rusqlite::Connection::open_with_flags(std::env::var("TRIVENI_LIBRARY").unwrap(), rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY).unwrap();
+        let mut query = db.prepare("SELECT body FROM bodies b JOIN versions v ON v.work = b.work AND v.n = b.version WHERE v.lang = 'en' AND body IS NOT NULL AND b.work % 6 = 0").unwrap();
+        let (mut all, mut changed, mut left, mut cut) = (0, 0, Vec::new(), Vec::new());
+        for body in query.query_map([], |r| r.get::<_, Vec<u8>>(0)).unwrap() {
+            for t in unpack(&body.unwrap()).unwrap().as_array().unwrap().iter().filter_map(Value::as_str) {
+                let now = crate::markup::untagged(t);
+                all += 1;
+                changed += (now != t) as usize;
+                if now.trim_end().ends_with(['|', '/', '॥']) || now.contains("_1.") {
+                    left.push(now.clone());
+                }
+                if t.len() > now.len() + 40 {
+                    cut.push(t.to_string());
+                }
+            }
+        }
+        println!("{all} rows, {changed} changed, {} left, {} much shorter", left.len(), cut.len());
+        for t in left.iter().step_by(left.len() / 8 + 1).chain(cut.iter().step_by(cut.len() / 4 + 1)) {
+            println!("  {}", t.chars().rev().take(110).collect::<Vec<_>>().into_iter().rev().collect::<String>());
+        }
     }
 }

@@ -259,6 +259,52 @@ pub fn plain(markup: &str) -> String {
     out
 }
 
+/// A reference of the e-text, such as BharSt_1.4 or "BhP_08.24.017/1.
+fn is_reference(word: &str) -> bool {
+    let word = word.trim_matches(|c: char| "/|॥\"“”'()[].,;:".contains(c));
+    let Some((name, number)) = word.split_once('_') else { return false };
+    name.starts_with(|c: char| c.is_uppercase())
+        && name.chars().count() < 16
+        && name.chars().all(|c| c.is_alphanumeric() || c == '-')
+        && number.starts_with(|c: char| c.is_ascii_digit())
+        && number.chars().all(|c| c.is_ascii_alphanumeric() || "._,:-–*/|{}".contains(c))
+}
+
+/// A translation without the references and verse numbers that it took over
+/// from the end of its Sanskrit. Numbers between verses stay.
+pub fn untagged(text: &str) -> String {
+    let bar = |c: char| "/|॥".contains(c);
+    let bars = |w: &str| !w.is_empty() && w.chars().all(bar);
+    let mut out: Vec<&str> = Vec::new();
+    let mut after = false;
+    for word in text.split(' ') {
+        if is_reference(word) {
+            while out.last().is_some_and(|w| bars(w)) {
+                out.pop();
+            }
+            // A quotation may start or end at it
+            out.extend(word.chars().next().filter(|c| "\"“".contains(*c)).map(|c| &word[..c.len_utf8()]));
+            after = true;
+        } else if !(after && bars(word)) {
+            out.push(word);
+            after = false;
+        }
+    }
+    let kept = out.join(" ");
+    let kept = kept.trim_end();
+    let closed = kept.trim_end_matches(bar);
+    let count = kept[closed.len()..].chars().count();
+    if count == 0 || (count == 1 && !closed.ends_with(' ') && !kept.ends_with('॥')) {
+        return if kept.is_empty() { text.to_string() } else { kept.to_string() };
+    }
+    let number = closed.trim_end().trim_end_matches(|c: char| c.is_ascii_digit() || ".,-–".contains(c));
+    let opened = number.trim_end();
+    // Without bars before it, a number is of the sentence
+    let bare = if number.len() < closed.trim_end().len() && opened.ends_with(bar) { opened.trim_end_matches(bar) } else { closed };
+    let bare = bare.trim_end();
+    if bare.is_empty() || ["||", "//", "॥"].iter().any(|b| bare.contains(b)) { kept.to_string() } else { bare.to_string() }
+}
+
 /// The words of a text, as ranges of its characters.
 pub fn word_ranges(text: &str) -> Vec<std::ops::Range<usize>> {
     let mut out: Vec<std::ops::Range<usize>> = Vec::new();
@@ -375,5 +421,25 @@ mod tests {
                 Block::Item("five * six".into()),
             ]
         );
+    }
+
+    #[test]
+    fn a_translation_has_no_tags() {
+        for (tagged, bare) in [
+            ("he is adorned. // BharSt_1.4 //", "he is adorned."),
+            ("this aspiration: Rm_1.195{85} // Thus", "this aspiration: Thus"),
+            ("no doubt in this. || 20.7 ||", "no doubt in this."),
+            ("miserable rebirths. //62//", "miserable rebirths."),
+            ("three persons. //", "three persons."),
+            ("relatively. // Abhidh-d_304 //", "relatively."),
+            ("in a press. // GRhtCM_2.17:3 //", "in a press."),
+            ("no equal. // 1.1 //", "no equal."),
+            ("Now three. || 3 || And four. || 4 ||", "Now three. || 3 || And four. || 4 ||"),
+            ("In the year 1900", "In the year 1900"),
+            ("he and/or she, snake_case", "he and/or she, snake_case"),
+            ("||| 1 ||", "||| 1 ||"),
+        ] {
+            assert_eq!(untagged(tagged), bare);
+        }
     }
 }
