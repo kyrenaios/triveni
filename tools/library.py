@@ -27,6 +27,7 @@ import unicodedata
 import zlib
 
 import chinese
+import headers
 import readings
 import shelves
 from translate import END, rows_of
@@ -348,6 +349,9 @@ def build(job):
     if stray.exists():
         added = {(d["seg"], d["line"]) for d in load(stray)}
         segments = [s for s in segments if (s["segmentnr"], s["original"].strip()) not in added]
+    # The catalogue card of Muktabodha is no part of the work
+    card = headers.length([s["original"] for s in segments])
+    carded, segments = {s["segmentnr"] for s in segments[:card]}, segments[card:]
     if name in readings.TEXTS:
         segments = readings.clean(segments)
     regular = HERE.parent / f"translations/sandhi/{name}.json"
@@ -376,6 +380,9 @@ def build(job):
             units = load(file)
         except (OSError, ValueError):
             continue
+        for u in units if card else []:
+            if carded & set(u["segs"]) and not carded >= set(u["segs"]):
+                u["en"] = headers.without(u["en"])
         versions.append(("en", "English, DharmaNexus", model, cells([(u["segs"], u["en"]) for u in units], rows, of_segment), {"kind": "ai-nexus"}))
     parallel = collections.defaultdict(list)
     for segs, text, place, words in matches:
