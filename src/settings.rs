@@ -32,6 +32,8 @@ pub struct Settings {
     pub on_top: String,
     /// Sanskrit in Devanagari, not in Roman letters.
     pub in_devanagari: bool,
+    /// Show the sandhi that AI added where an edition has none.
+    pub own_sandhi: bool,
     pub title_in_devanagari: bool,
     pub author_in_devanagari: bool,
     /// Tibetan in Wylie's Roman letters.
@@ -89,6 +91,7 @@ impl Default for Settings {
             chinese_size: 13.0,
             on_top: "sa".into(),
             in_devanagari: false,
+            own_sandhi: true,
             title_in_devanagari: false,
             author_in_devanagari: false,
             in_wylie: false,
@@ -145,6 +148,7 @@ impl Settings {
             tibetan_size: number("tibetan_size", other.unwrap_or(d.tibetan_size), 6.0, 48.0),
             chinese_size: number("chinese_size", other.unwrap_or(d.chinese_size), 6.0, 48.0),
             on_top: text("on_top", d.on_top),
+            own_sandhi: v["own_sandhi"].as_bool().unwrap_or(d.own_sandhi),
             in_devanagari: v["in_devanagari"].as_bool().unwrap_or(d.in_devanagari),
             author_in_devanagari: v["author_in_devanagari"].as_bool().unwrap_or(d.author_in_devanagari),
             title_in_devanagari: v["title_in_devanagari"].as_bool().unwrap_or(d.title_in_devanagari),
@@ -178,7 +182,7 @@ impl Settings {
             "tibetan": self.tibetan, "chinese": self.chinese, "sanskrit_size": self.sanskrit_size,
             "english_size": self.english_size, "tibetan_size": self.tibetan_size, "chinese_size": self.chinese_size,
             "on_top": self.on_top, "leading": self.leading, "spacing": self.spacing,
-            "in_devanagari": self.in_devanagari, "title_in_devanagari": self.title_in_devanagari, "author_in_devanagari": self.author_in_devanagari, "author_size": self.author_size, "title_size": self.title_size, "title_face": self.title_face, "in_wylie": self.in_wylie,
+            "in_devanagari": self.in_devanagari, "own_sandhi": self.own_sandhi, "title_in_devanagari": self.title_in_devanagari, "author_in_devanagari": self.author_in_devanagari, "author_size": self.author_size, "title_size": self.title_size, "title_face": self.title_face, "in_wylie": self.in_wylie,
             "library_width": self.library_width, "companion_width": self.companion_width,
             "column": self.column, "share": self.share,
             "card_width": self.card_width, "card_height": self.card_height,

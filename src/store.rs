@@ -158,6 +158,22 @@ impl Page {
         self.about["other"].as_str().unwrap_or_default()
     }
 
+    /// Undo the sandhi that was added here, so that all is as in the edition.
+    pub fn as_printed(&mut self) {
+        if self.other() != EDITION {
+            return;
+        }
+        for row in &mut self.rows {
+            let mut from = 0;
+            for (ours, printed) in std::mem::take(&mut row.readings) {
+                if let Some(at) = row.text[from..].find(&ours).filter(|_| !ours.is_empty()) {
+                    row.text.replace_range(from + at..from + at + ours.len(), &printed);
+                    from += at + printed.len();
+                }
+            }
+        }
+    }
+
     /// What the other edition has at a row, in words.
     pub fn readings(&self, row: usize) -> Vec<String> {
         let (row, other) = (&self.rows[row], self.other());
@@ -168,6 +184,7 @@ impl Page {
         out.extend(row.readings.iter().map(|(mine, theirs)| match (mine.as_str(), theirs.as_str()) {
             (mine, "") => format!("{other} lacks {mine}"),
             ("", theirs) => format!("{other} adds {theirs}"),
+            (mine, theirs) if other == EDITION => format!("Sandhi added by AI: {mine}. The edition has {theirs}"),
             (mine, theirs) => format!("{mine}: {other} reads {theirs}"),
         }));
         out
@@ -590,5 +607,17 @@ pub mod tests {
         let page = store.page("vajra", 0).unwrap().unwrap();
         assert_eq!(page.first_choice(), ["English, DharmaNexus", "Tibetan, D16", "Chinese, T235"]);
         assert_eq!(store.works().unwrap()[0].english, Some(Kind::Nexus));
+    }
+
+    #[test]
+    fn added_sandhi_can_be_undone() {
+        let mut page = small().page("vajra", 0).unwrap().unwrap();
+        page.about["other"] = EDITION.into();
+        page.rows[0].text = "bata sa batāyam mañjuśrīr evam,".into();
+        page.rows[0].readings = vec![("batāyam".into(), "bata ayam".into()), ("mañjuśrīr evam".into(), "mañjuśrīḥ evam".into())];
+        assert!(page.readings(0)[0].starts_with("Sandhi added by AI: batāyam"));
+        page.as_printed();
+        assert_eq!(page.rows[0].text, "bata sa bata ayam mañjuśrīḥ evam,");
+        assert!(page.readings(0).is_empty());
     }
 }

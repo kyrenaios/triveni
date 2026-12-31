@@ -245,10 +245,26 @@ impl Ui {
             settings.save();
         }
         library::show_found(self);
+        let shown = self.page.borrow().as_ref().is_some_and(|p| files.contains(&p.work.file));
+        if shown {
+            self.reload();
+        }
+    }
+
+    /// A page as the settings want its text.
+    fn load(&self, file: &str, n: i64) -> Result<Option<triveni::store::Page>, String> {
+        let mut page = self.store.page(file, n)?;
+        if let Some(page) = page.as_mut().filter(|_| !self.settings.borrow().own_sandhi) {
+            page.as_printed();
+        }
+        Ok(page)
+    }
+
+    /// Read the page again, at the same place; the talk about it stays.
+    fn reload(self: &Rc<Self>) {
         let page = self.page.borrow().clone();
-        if let Some(page) = page.filter(|p| files.contains(&p.work.file)) {
-            // At the same place, and the talk about it stays
-            match self.store.page(&page.work.file, page.n) {
+        if let Some(page) = page {
+            match self.load(&page.work.file, page.n) {
                 Ok(Some(page)) => {
                     self.page.replace(Some(Rc::new(page)));
                     reader::rewrite(self);
@@ -287,6 +303,7 @@ impl Ui {
     pub fn change(self: &Rc<Self>, change: impl FnOnce(&mut Settings)) {
         let looks = |s: &Settings| (s.palette.clone(), (s.title_in_devanagari || s.author_in_devanagari).then(|| (s.title_face.clone(), s.title_in_devanagari, s.author_in_devanagari)), s.in_devanagari, s.in_wylie, s.on_top.clone());
         let before = looks(&self.settings.borrow());
+        let sandhi = self.settings.borrow().own_sandhi;
         change(&mut self.settings.borrow_mut());
         self.settings.borrow().save();
         // A new style sheet is work for every widget there is
@@ -300,7 +317,9 @@ impl Ui {
         if after.0 != before.0 {
             ask::repaint(self);
         }
-        if after != before {
+        if self.settings.borrow().own_sandhi != sandhi {
+            self.reload();
+        } else if after != before {
             reader::rewrite(self);
             annotate::refresh(self);
         }
@@ -388,7 +407,7 @@ impl Ui {
     pub fn go(self: &Rc<Self>, place: &str) {
         self.popup.hide();
         let (file, n) = place.rsplit_once('/').and_then(|(f, n)| Some((f, n.parse().ok()?))).unwrap_or((place, 0));
-        let page = match self.store.page(file, n) {
+        let page = match self.load(file, n) {
             Ok(Some(page)) => Rc::new(page),
             Ok(None) => return self.reader.say("Not in the library", &format!("There is no page {} of {file} here.", n + 1)),
             Err(e) => return self.reader.say("This page could not be read", &e),

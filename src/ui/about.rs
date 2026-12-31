@@ -16,7 +16,9 @@ const CREDITS: &[(&str, &str)] = &[
          <a href=\"https://muktabodha.org/\">Muktabodha</a>, SARIT, Sanskrit Wikisource and others. \
          The text pane at the side names the edition and the source of each. The terms are those of each source; \
          many are for study only, not for sale.\n\n\
-         The words were split and parsed by a program, for DharmaNexus. They are not always right.",
+         The words were split and parsed by a program, for DharmaNexus. They are not always right.\n\n\
+         <b>Sandhi added by AI.</b> Where the editions of the Vimalakīrtinirdeśa and the Śatakatraya leave words without sandhi, \
+         AI (Gemini) added it, and nobody has checked it. Point at a row to see what the edition has, or turn it off in the settings, under Text.",
     ),
     (
         "Tibetan and Chinese",

@@ -207,6 +207,7 @@ pub fn show(ui: &Rc<Ui>) {
     let text = adw::PreferencesGroup::builder().title("Text").build();
     for (title, on, set) in [
         ("Sanskrit in Devanagari", s.in_devanagari, (|s, v| s.in_devanagari = v) as fn(&mut Settings, bool)),
+        ("Sandhi added by AI where the edition leaves it out", s.own_sandhi, |s, v| s.own_sandhi = v),
         ("Title in Devanagari; a click on the title changes it too", s.title_in_devanagari, |s, v| s.title_in_devanagari = v),
         ("Author in Devanagari, in the genitive; a click on the name changes it too", s.author_in_devanagari, |s, v| s.author_in_devanagari = v),
         ("Tibetan in Wylie’s Roman letters, in the size of the English", s.in_wylie, |s, v| s.in_wylie = v),

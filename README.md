@@ -110,6 +110,10 @@ The texts are kept in Roman letters with a space between words, also where sandh
 joins them: `sarvair arhadbhiḥ`. Devanagari writes them together, सर्वैरर्हद्भिः, and
 the spaces tell the dictionary and the notes which words are in it.
 
+Some editions leave words without sandhi. In the Vimalakīrti and the Śatakatraya, AI
+added it (`tools/sandhi.py`, `translations/sandhi/`): point at a row to see what
+the edition has, or turn this off in the settings to see the edition only.
+
 ## Other editions
 
 The Buddhacarita notes where Cowell's edition differs from Johnston's, which is

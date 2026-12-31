@@ -22,7 +22,7 @@ sūtras only	sūtramātram
 # sūtras	# sūtrāṇi
 books #	kāṇḍāni #
 part #	bhāgaḥ #
-part # of #	bhāgaḥ # (#)
+part # of #	bhāgaḥ # (bhāgasaṃkhyā #)
 vol. #	khaṇḍaḥ #
 volume #	khaṇḍaḥ #
 section #	prakaraṇam #
@@ -59,7 +59,7 @@ pallava #	pallavaḥ #
 pallavas #	pallavāḥ #
 stavaka #	stabakaḥ #
 stabakas #	stabakāḥ #
-saras #	saraḥ #
+saras #	sarāḥ #
 parvan #	parva #
 taraṅga #	taraṅgaḥ #
 taraṅgas #	taraṅgāḥ #
@@ -99,7 +99,7 @@ opening missing	ādibhāgahīnam
 end missing	antyabhāgahīnam
 end lost	antyabhāgahīnam
 incomplete at end	ante 'pūrṇam
-with lacunae	truṭisahitam
+with lacunae	tatra tatra truṭitam
 first half	pūrvārdham
 second half	uttarārdham
 short recension	laghupāṭhaḥ
@@ -111,6 +111,229 @@ abridged	saṃkṣiptam
 incomplete manuscript	apūrṇā mātṛkā
 only	~mātram
 and	tathā
-yoga	yoga
-homa	homa
+yoga	yogaḥ
+homa	homaḥ
 dīkṣā	dīkṣā
+# stories	# kathāḥ
+act # end	aṅkaḥ # (antyabhāgaḥ)
+appendix i	prathamaṃ pariśiṣṭam
+arghavidhi	arghavidhi
+balividhi	balividhiḥ
+in part	aṃśataḥ
+book #	kāṇḍam #
+embedded tales	avāntarakathāḥ
+without brahmottarakhaṇḍa chapter #	brahmottarakhaṇḍādhyāyena # vinā
+buddhist	bauddham
+and others	~prabhṛtayaḥ
+central asian fragments	madhyāśiyāprāptāḥ khaṇḍitāṃśāḥ
+with its explanation	tadvyākhyayā saha
+with maṇipravāḷa commentary	maṇipravālavyākhyayā saha
+english translation	āṅglānuvādaḥ
+manuscript, chapters #	mātṛkāyā adhyāyāḥ #
+bhāvas # only	bhāvāḥ # eva
+german translation	jarmanabhāṣānuvādaḥ
+gilgit fragments	gilagitakhaṇḍitāṃśāḥ
+gilgit manuscripts	gilagitamātṛkāḥ
+kashgar manuscript	kāśagaramātṛkā
+mahotsavavidhi	mahotsavavidhi
+version	~pāṭhaḥ
+paṭalas # and beginning of #	paṭalāḥ # tathā paṭalasya # ārambhaḥ
+nepalese ritual compilation	naipālo vidhisaṃgrahaḥ
+nepalese supplement	naipālaṃ pariśiṣṭam
+nepalese version	naipālaḥ pāṭhaḥ
+sanskrit fragment	saṃskṛtakhaṇḍitāṃśaḥ
+verses # only	ślokāḥ # eva
+pratijñāsūtra to sambandhākṣepa	pratijñāsūtrāt sambandhākṣepaparyantam
+praśnas # incomplete	praśnāḥ # apūrṇāḥ
+pūrvabhāga #	pūrvabhāgaḥ #
+pūrvamegha only for sumativijaya	sumativijayasya pūrvameghamātram
+sanskrit fragments	saṃskṛtakhaṇḍitāṃśāḥ
+tibetan text	bhoṭapāṭhaḥ
+sanskrit incomplete	saṃskṛtam apūrṇam
+with tibetan translation	bhoṭānuvādasahitam
+sanskrit stanzas only	saṃskṛtaślokamātram
+sanskrit testimonia and tibetan	saṃskṛtoddharaṇāni tathā bhoṭapāṭhaḥ
+sanskrit translation	saṃskṛtānuvādaḥ
+saṃjñā- to avyayībhāvaprakaraṇa	saṃjñāprakaraṇād avyayībhāvaprakaraṇaparyantam
+south indian recension	dākṣiṇātyapāṭhaḥ
+south indian	dākṣiṇātyapāṭhaḥ
+paṭalas # incomplete	paṭalāḥ # apūrṇāḥ
+svastyayana	svastyayana
+recension in # verses	~pāṭhaḥ, # ślokāḥ
+on mīmāṃsāsūtra #	mīmāṃsāsūtre #
+uttaratantra	uttaratantram
+incomplete at beginning	ārambhe 'pūrṇam
+chapters # incomplete	apūrṇā adhyāyāḥ #
+printed as skandapurāṇa #	skandapurāṇam # iti mudritam
+vṛtti on # only	# ityatra vṛttimātram
+abhiṣeka chapter	abhiṣekādhyāyaḥ
+acts # # #	aṅkāḥ #, #, #
+act # praveśaka	aṅkasya # praveśakaḥ
+aniṅgya verses	aniṅgyaślokāḥ
+with opening and closing verses of part #	bhāgasya # ādyantaślokaiḥ saha
+anthology of āyurvedic passages on tantrayukti	tantrayuktiviṣayāṇām āyurvedavacanānāṃ saṃgrahaḥ
+book #: anuśāsanaparvan	parva #: anuśāsanaparva
+book #: aśvamedhikaparvan	parva #: aśvamedhikaparva
+book #: bhīṣmaparvan	parva #: bhīṣmaparva
+book #: droṇaparvan	parva #: droṇaparva
+book #: harivaṃśa	parva #: harivaṃśaḥ
+book #: karṇaparvan	parva #: karṇaparva
+book #: mahāprasthānikaparvan	parva #: mahāprasthānikaparva
+book #: mausalaparvan	parva #: mausalaparva
+book #: sabhāparvan	parva #: sabhāparva
+book #: sauptikaparvan	parva #: sauptikaparva
+book #: strīparvan	parva #: strīparva
+book #: svargārohaṇaparvan	parva #: svargārohaṇaparva
+book #: udyogaparvan	parva #: udyogaparva
+book #: virāṭaparvan	parva #: virāṭaparva
+book #: ādiparvan	parva #: ādiparva
+book #: āraṇyakaparvan	parva #: āraṇyakaparva
+book #: āśramavāsikaparvan	parva #: āśramavāsikaparva
+book #: śalyaparvan	parva #: śalyaparva
+book #: śāntiparvan	parva #: śāntiparva
+mausalaparvan	mausalaparva
+sauptikaparvan	sauptikaparva
+udyogaparvan	udyogaparva
+inserted stories	prakṣiptāḥ kathāḥ
+books #: ayodhyākāṇḍa and āraṇyakāṇḍa	kāṇḍe #: ayodhyākāṇḍam araṇyakāṇḍaṃ ca
+canto # incomplete	sargaḥ # (apūrṇaḥ)
+cantos # and canto # fragment	sargāḥ # tathā sargasya # khaṇḍitāṃśaḥ
+chapter # and beginning of chapter #	adhyāyaḥ #, adhyāyasya # ārambhaś ca
+chapter # critical notes	adhyāyasya # samīkṣātmakāni ṭippaṇāni
+chapter # excerpt	adhyāyasya # uddharaṇam
+exposition of all dharmas	sarvadharmanirdeśaḥ
+chapter # fragment	adhyāyasya # khaṇḍitāṃśaḥ
+chapter # incomplete	adhyāyaḥ # (apūrṇaḥ)
+chapter # onwards	adhyāyāt # prabhṛti
+chapter # part #	adhyāyaḥ #, bhāgaḥ #
+chapter # partial	adhyāyaḥ # (aṃśataḥ)
+chapter # pāda #	adhyāyaḥ #, pādaḥ #
+chapter # section #	adhyāyaḥ #, prakaraṇam #
+chapter # sections #	adhyāyaḥ #, prakaraṇāni #
+chapter # verses #	adhyāyaḥ #, ślokāḥ #
+chapter # without the adhyāsabhāṣya	adhyāyaḥ #, adhyāsabhāṣyavarjitaḥ
+homavidhi	homavidhiḥ
+sections # and #	prakaraṇe # tathā #
+with māṇḍūkyopaniṣad	māṇḍūkyopaniṣatsahitam
+chapters # #	adhyāyāḥ #, #
+chapters # # #	adhyāyāḥ #, #, #
+chapters # # # #	adhyāyāḥ #, #, #, #
+chapters # and # with lacunae	adhyāyau # tathā #, truṭisahitau
+chapters # and pariśiṣṭa	adhyāyāḥ # tathā pariśiṣṭam
+appendix	pariśiṣṭam
+incomplete chapter #	apūrṇo 'dhyāyaḥ #
+chapters # and opening of #	adhyāyāḥ #, adhyāyasya # ārambhaś ca
+chapters # with asamāhitābhūmi, śrutamayībhūmi, and cintāmayībhūmi	adhyāyāḥ #, asamāhitābhūmyā śrutamayībhūmyā cintāmayībhūmyā ca sahitāḥ
+ratnatraya and dhātu	ratnatrayaṃ dhātuś ca
+commentary fragment on verses #	ślokānāṃ # vyākhyāyāḥ khaṇḍitāṃśaḥ
+complete text from fol. 2r	dvitīyapatrasya pūrvapṛṣṭhāt prabhṛti sampūrṇo granthaḥ
+composite manuscript	saṃyuktā mātṛkā
+breaks off at the end	ante vicchidyate
+conclusion	upasaṃhāraḥ
+damaged	kṣatam
+dhāraṇī proper only	mūladhāraṇīmātram
+diplomatic edition	yathālikhitapāṭhaḥ
+beginning of pratiṣṭhā section	pratiṣṭhāprakaraṇārambhaḥ
+editorial list of abbreviations	sampādakīyā saṃkṣepasūcī
+editorial notes	sampādakīyaṭippaṇyaḥ
+end of jyotiradhikaraṇa	jyotiradhikaraṇāntaḥ
+brahmasūtra # smṛti- to ārambhaṇādhikaraṇa	brahmasūtre # smṛtyadhikaraṇād ārambhaṇādhikaraṇaparyantam
+entries #	padāni #
+file #	bhāgaḥ #
+excerpts ad samantabhadrasādhana #	uddharaṇāni, samantabhadrasādhanasya # viṣaye
+rakṣācakra, cakra and seka sections	rakṣācakraprakaraṇam, cakraprakaraṇam, sekaprakaraṇaṃ ca
+opening of chapter #	adhyāyasya # ārambhaḥ
+§§ #	anucchedāḥ #
+extracts	uddharaṇāni
+fragments of chapters #	adhyāyānām # khaṇḍitāṃśāḥ
+fragments of chapters # #	adhyāyānām #, # khaṇḍitāṃśāḥ
+incomplete manuscript transcription	apūrṇā mātṛkāpratilipiḥ
+with tibetan parallel	bhoṭasamānapāṭhasahitam
+buddha worship	buddhapūjā
+beginning of khasarpaṇa worship	khasarpaṇapūjārambhaḥ
+sūtrasthāna # to siddhisthāna #	sūtrasthānāt # siddhisthānam # yāvat
+breaks off in the appended mantroddhāra	anubaddhe mantroddhāre vicchidyate
+breaks off in the closing verses	antyaślokeṣu vicchidyate
+fols. #	patrāṇi #
+opening of the subrahmaṇya section	subrahmaṇyaprakaraṇārambhaḥ
+breaks off in chapter #	adhyāye # vicchidyate
+breaks off in the mīmāṃsā section	mīmāṃsāprakaraṇe vicchidyate
+end only in tibetan	antyabhāgo bhoṭabhāṣāyām eva
+with fragments of other works	anyagranthānāṃ khaṇḍitāṃśaiḥ sahitam
+index of citations	uddharaṇasūcī
+jātakas # # # # # # # #	jātakāni #, #, #, #, #, #, #, #
+atharvavidhikathana	atharvavidhikathanam
+agnirahasya	agnirahasyam
+kāṇḍas # #	kāṇḍāni #, #
+kāṇḍas # and #	kāṇḍe # tathā #
+lacking amṛtīkaraṇaviśrānti chapter #	amṛtīkaraṇaviśrānter adhyāyena # rahitam
+lacking kaṇḍikās #	kaṇḍikābhiḥ # rahitam
+lacking verses #	ślokaiḥ # rahitam
+lacking vv. # # # #	ślokaiḥ #, #, #, # rahitam
+last treatise incomplete	antimo grantho 'pūrṇaḥ
+manuscript header only	mātṛkāśīrṣakamātram
+no text	granthābhāvaḥ
+manuscript-based e-text	mātṛkāśritaḥ pāṭhaḥ
+mūlāpatti and sthūlāpatti section	mūlāpattisthūlāpattiprakaraṇam
+newly available folios #	navopalabdhāni patrāṇi #
+notes	ṭippaṇāni
+partial transcription	āṃśikī pratilipiḥ
+on abhidharmakośabhāṣya #	abhidharmakośabhāṣyopari #
+on brahmasūtra #	brahmasūtropari #
+on catuṣpīṭhatantra #	catuṣpīṭhatantropari #
+on verses #	ślokeṣu #
+opening section	ādyaṃ prakaraṇam
+remainder in tibetan translation	śeṣaṃ bhoṭabhāṣānuvāde
+opening sections	ādyāni prakaraṇāni
+up to the ekabhuktanirṇaya	ekabhuktanirṇayaparyantam
+fragment of pariccheda #	paricchedasya # khaṇḍitāṃśaḥ
+dhātvarthanirūpaṇa to nipātārthanirūpaṇa	dhātvarthanirūpaṇān nipātārthanirūpaṇaparyantam
+vākyavāda with vākyadīpikā	vākyadīpikāsahito vākyavādaḥ
+ritual for taking the bodhisattva vows	bodhisattvasaṃvaragrahaṇavidhiḥ
+up to the golabandhādhikāra	golabandhādhikāraparyantam
+svargaparvan	svargaparva
+passages from chapter #	adhyāyāt # uddharaṇāni
+ms #	mātṛkā #
+with other texts from the same manuscript	tasyā eva mātṛkāyā anyair granthaiḥ saha
+post-chapter # sections	adhyāyāt # uttaravartīni prakaraṇāni
+pp. # and # of the edition missing	saṃskaraṇasya pṛṣṭhe # tathā # lupte
+prakaraṇas # and #	prakaraṇe # tathā #
+part of prapāṭhaka #	prapāṭhakaḥ # (aṃśataḥ)
+pravargya	pravargyaḥ
+prose version from the vratāvadānamālā	vratāvadānamālāyā gadyapāṭhaḥ
+pūrvakhaṇḍa	pūrvakhaṇḍaḥ
+recension of the dīrghanakhaparivrājakaparipṛcchāsūtra	dīrghanakhaparivrājakaparipṛcchāsūtrasya pāṭhaḥ
+section on the five factors of striving	pañcapradhānīyāṅgaprakaraṇam
+sections # lost	prakaraṇāni # luptāni
+with extracts from the parameśvaratantra and candrajñāna	parameśvaratantrāt tathā candrajñānād uddharaṇaiḥ saha
+selected stotras and rituals	uddhṛtāni stotrāṇi tathā vidhānāni
+collation notes	pāṭhabhedaṭippaṇyaḥ
+selected verses from the tridaṇḍamālā	tridaṇḍamālāyā uddhṛtāḥ ślokāḥ
+selections	uddhṛtāṃśāḥ
+with ten commentaries	daśaṭīkāsahitam
+stanza # missing	ślokaḥ # luptaḥ
+two hymns	dve stotre
+up to #	# paryantam
+up to damanavidhi	damanavidhiparyantam
+up to sekoddeśa verse #	sekoddeśasya śloka # paryantam
+up to the visargasandhi section	visargasandhiprakaraṇaparyantam
+verse # missing	ślokaḥ # luptaḥ
+verses # missing	ślokāḥ # luptāḥ
+on the ten epithets of the tathāgata	tathāgatadaśaviśeṣaṇaviṣayakāḥ
+verses # on śīla	śīlaviṣayakāḥ ślokāḥ #
+vidhis # and beginning of #	vidhayaḥ # tathā vidheḥ # ārambhaḥ
+bha–va	bha–va
+ja–na	ja–na
+u–ja	u–ja
+pa–ba	pa–ba
+vyavahāra fragments, reconstructed	punaruddhṛtā vyavahārakhaṇḍitāṃśāḥ
+with miscellaneous ritual texts	prakīrṇaiḥ prayogagranthaiḥ sahitam
+with other texts	anyagranthasahitam
+without #	# vinā
+without the apabhraṃśa passages	apabhraṃśapāṭhavarjitam
+without the upodghāta	upodghātavarjitam
+word-by-word grammatical analysis	pratipadavyākaraṇaviśleṣaṇam
+gautama	gautama
+śabdaprāmāṇyavāda to jātiśaktivāda	śabdaprāmāṇyavādaprabhṛti jātiśaktivādaparyantam
+śaktinirūpaṇa to tātparyavicāra	śaktinirūpaṇaprabhṛti tātparyavicāraparyantam
+śrutaskandha #	śrutaskandhaḥ #

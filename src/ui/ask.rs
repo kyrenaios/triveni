@@ -651,7 +651,7 @@ pub fn show_source(ui: &Rc<Ui>) {
     field("Edition", &escape(&about("edition")));
     field("Electronic text", &escape(&about("etext")));
     if page.other() == triveni::store::EDITION {
-        field("Sandhi", "Where the edition leaves words without their sandhi, they are written with it here. Point at a row to see what the edition has.");
+        field("Sandhi", "Some of the sandhi here is not in the edition: AI (Gemini) added it where the edition leaves words without it, and nobody has checked it. Point at a row to see what the edition has, or turn it off in the settings, under Text.");
     } else if !page.other().is_empty() {
         let other = escape(page.other());
         field("Coloured and underlined words", &format!("The electronic text notes the differences of {other}'s edition. What only {other} has is coloured, and words that {other} reads otherwise are underlined: point at a row to see how."));
