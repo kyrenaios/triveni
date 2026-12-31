@@ -650,7 +650,9 @@ pub fn show_source(ui: &Rc<Ui>) {
     field("How much is here", &escape(&about("coverage")));
     field("Edition", &escape(&about("edition")));
     field("Electronic text", &escape(&about("etext")));
-    if !page.other().is_empty() {
+    if page.other() == triveni::store::EDITION {
+        field("Sandhi", "Where the edition leaves words without their sandhi, they are written with it here. Point at a row to see what the edition has.");
+    } else if !page.other().is_empty() {
         let other = escape(page.other());
         field("Coloured and underlined words", &format!("The electronic text notes the differences of {other}'s edition. What only {other} has is coloured, and words that {other} reads otherwise are underlined: point at a row to see how."));
     }

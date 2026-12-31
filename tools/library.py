@@ -220,6 +220,45 @@ def paginate(rows, verse):
     return out
 
 
+def with_sandhi(segments, places):
+    """Write words with the sandhi that they lack, by tools/sandhi.py, and keep
+    what the edition has as another reading."""
+    of = collections.defaultdict(list)
+    for d in places:
+        if d["now"]:
+            of[d["seg"]].append(d)
+    for s in segments:
+        words = s["original"].split(" ")
+        # A word may change at both ends, so what is together is one reading
+        full = [k for k, w in enumerate(words) if w.strip()]
+        runs = []
+        for d in sorted(of.get(s["segmentnr"], []), key=lambda d: d["at"]):
+            if " ".join(words[k] for k in full[d["at"] : d["at"] + 2]) != d["was"]:
+                continue
+            if runs and runs[-1][-1]["at"] + 1 == d["at"]:
+                runs[-1].append(d)
+            else:
+                runs.append([d])
+        found = []
+        for run in reversed(runs):
+            now = run[0]["now"].split()
+            for d in run[1:]:
+                # The word that both have: its start as the one before made it,
+                # its end as this one does
+                shared, (x, *rest) = d["was"].split()[0], d["now"].split()
+                head = now.pop()
+                k = min(4, len(shared) // 2)
+                at = head.rfind(shared[1:1 + k])
+                now += [head[:at] + x[x.find(shared[1:1 + k]) :] if at >= 0 and shared[1:1 + k] in x else head, *(rest or [])]
+            places_ = full[run[0]["at"] : run[-1]["at"] + 2]
+            was = " ".join(words[k] for k in places_)
+            words[places_[0] : places_[-1] + 1] = now
+            found.append((" ".join(now).strip(",;/ "), was.strip(",;/ ")))
+        if found:
+            s["original"] = " ".join(words)
+            s["readings"] = [*s.get("readings", []), *reversed(found)]
+
+
 def cells(units, rows, of_segment, joined=" "):
     """What a version has for each row. A unit goes to the row of its first
     segment; the other rows it covers get "", for "as above"."""
@@ -296,13 +335,24 @@ def tibetan(wylie):
 def build(job):
     """Everything of one text, ready to store."""
     name, cache, pairs, corrections = job
+    aligned = collections.defaultdict(list)
+    if (HERE.parent / f"translations/aligned/{name}.json").exists():
+        for unit in load(HERE.parent / f"translations/aligned/{name}.json"):
+            aligned[unit["text"]].append(unit)
     try:
         segments = load(cache / f"nexus/segments/{name}.json.gz")
     except (OSError, ValueError) as e:
         return name, None, f"{type(e).__name__}: {e}"
     segments = [s for s in segments if s.get("original")]
+    stray = HERE.parent / f"translations/stray/{name}.json"
+    if stray.exists():
+        added = {(d["seg"], d["line"]) for d in load(stray)}
+        segments = [s for s in segments if (s["segmentnr"], s["original"].strip()) not in added]
     if name in readings.TEXTS:
         segments = readings.clean(segments)
+    regular = HERE.parent / f"translations/sandhi/{name}.json"
+    if regular.exists():
+        with_sandhi(segments, load(regular))
     matches = []
     for file in sorted((cache / "matches").glob(f"{name}.*.pickle")):
         with open(file, "rb") as f:
@@ -339,6 +389,11 @@ def build(job):
         if name.startswith("SA_K") and number and 1505 <= int(number[1]) <= 1850:
             continue  # A commentary that quotes the sutra
         body = cells([(u[0], u[2]) for u in units], rows, of_segment, " " if lang == "bo" else "")
+        for unit in aligned.get(text, []):
+            # By tools/realign.py: a part of its own for each row
+            at = of_segment.get(unit["segs"][0])
+            if at is not None:
+                body[at] = unit["zh"] or None
         if lang == "bo":
             body = [c and [c, tibetan(c)] for c in body]
         versions.append((lang, text, "", body, {"kind": "edition"}))
@@ -488,6 +543,8 @@ def main():
             about["scan"] = text["scan"]
             if name in readings.TEXTS:
                 about["other"] = readings.TEXTS[name]
+            elif (HERE.parent / f"translations/sandhi/{name}.json").exists():
+                about["other"] = "The edition"
             db.execute(
                 "INSERT INTO works VALUES (?,?,?,?,?,?,?,?,?,?)",
                 (work, name, *shelves.place(name, about["title"]), about["author"], about["title"], text["rows"], text["verse"], 1, json.dumps(about, ensure_ascii=False)),

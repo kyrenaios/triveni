@@ -123,6 +123,9 @@ pub enum Mark {
     Varies,
 }
 
+/// The other reading of a text whose sandhi was made regular here.
+pub const EDITION: &str = "The edition";
+
 /// The signs of tools/readings.py before a word.
 const SIGNS: [(char, Mark); 2] = [('\u{e000}', Mark::Added), ('\u{e001}', Mark::Varies)];
 

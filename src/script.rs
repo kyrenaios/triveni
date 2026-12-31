@@ -214,6 +214,18 @@ pub fn devanagari(text: &str) -> String {
     out
 }
 
+/// `text` without the hyphens between the members of its compounds, but where
+/// two vowels would meet.
+fn compounds(text: &str) -> String {
+    let vowel = |c: char| "aāiīuūṛṝḷeo".contains(c);
+    let chars: Vec<char> = text.chars().collect();
+    let stays = |i: usize| match (i.checked_sub(1).map(|b| chars[b]), chars.get(i + 1)) {
+        (Some(a), Some(&b)) => !a.is_alphabetic() || !b.is_alphabetic() || (vowel(a) && vowel(b)),
+        _ => true,
+    };
+    chars.iter().enumerate().filter(|&(i, &c)| c != '-' || stays(i)).map(|(_, c)| c).collect()
+}
+
 /// The Sanskrit of a row as it is shown, and where each word of `text` is in
 /// it, in characters.
 ///
@@ -221,7 +233,7 @@ pub fn devanagari(text: &str) -> String {
 /// arhadbhiḥ" is सर्वैरर्हद्भिः. The spaces of `text` record the words, and two
 /// of them may share a letter here.
 pub fn written(text: &str, in_devanagari: bool) -> (String, Vec<Range<usize>>) {
-    let shown = bound(&if in_devanagari { devanagari(text) } else { roman(text) });
+    let shown = bound(&if in_devanagari { devanagari(&compounds(text)) } else { roman(text) });
     let words = word_ranges(&shown);
     if !in_devanagari {
         return (shown, words);
@@ -340,6 +352,8 @@ mod tests {
         };
         assert_eq!(see("sarvair arhadbhiḥ kṣīṇa"), ("सर्वैरर्हद्भिः क्षीण".into(), "सर्वैर रर्हद्भिः क्षीण".into()));
         assert_eq!(see("evam eva tat sarvam"), ("एवमेव तत्सर्वम्".into(), "एवमे मेव तत् सर्वम्".into()));
+        assert_eq!(see("svānubhūty-eka-mānāya dik-kāla").0, "स्वानुभूत्येकमानाय दिक्काल");
+        assert_eq!(compounds("mahā-asura - a"), "mahā-asura - a");
         // One vowel between two consonants; the ends of lines and sentences
         assert_eq!(see("tad u ha").0, "तदु ह");
         assert_eq!(see("āsīt / tat\nevam // 3 //").0, "आसीत्\u{a0}। तत्\nएवम्\u{a0}॥\u{a0}३\u{a0}॥");

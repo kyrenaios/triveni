@@ -70,7 +70,8 @@ def main():
     items = json.loads(file.read_text())
     key = (lambda i: (i["segs"][0], i["en"])) if a.what == "english" else (lambda i: (i["seg"], i["at"], *i["was"]))
     todo = [n for n, i in enumerate(items) if key(i) not in seen]
-    size = 40
+    # Longer ones do not end within the time that agy gives them
+    size = 16 if a.what == "english" else 8
     parts = [todo[i : i + size] for i in range(0, len(todo), size)]
     glossary = json.loads((pathlib.Path(__file__).resolve().parent.parent / "translations/glossary.json").read_text())
 
@@ -99,7 +100,7 @@ def main():
         def read(answer):
             said = {int(k): (yes.lower() == "yes", why.strip()) for k, yes, why in re.findall(r"^\s*`?(\d+)[.:]?\s+(yes|no)\b[\s:,–-]*(.*?)`?\s*$", answer, re.M | re.I)}
             if set(said) != set(range(1, len(part) + 1)):
-                raise ValueError("not every correction was judged")
+                raise ValueError(f"judged {len(said)} of {len(part)} corrections: {answer[-150:]!r}")
             return [{"n": n, "dropped": items[n], "why": said[k][1]} for k, n in enumerate(part, 1) if not said[k][0]]
 
         return tried(a.model, f"{WORDS}\n\n" + "\n\n".join(shown), read)
