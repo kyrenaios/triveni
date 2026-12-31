@@ -1,0 +1,23 @@
+[package]
+name = "triveni"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+default-run = "triveni"
+description = "Sanskrit texts beside their Tibetan, Chinese and English versions"
+
+[dependencies]
+adw = { package = "libadwaita", version = "0.9.2", features = ["v1_7"] }
+flate2 = "1"
+gtk = { package = "gtk4", version = "0.11.5", features = ["v4_14"] }
+rusqlite = { version = "0.44", features = ["bundled"] }
+serde_json = "1"
+
+[profile.release]
+strip = true
+
+[profile.dev]
+opt-level = 1
+
+[profile.dev.package."*"]
+opt-level = 2

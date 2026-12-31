@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Triveṇī
+GenericName=Reader of Sanskrit texts
+Comment=Sanskrit texts beside their Tibetan, Chinese and English versions
+Exec=@bindir@/triveni
+Icon=triveni
+Terminal=false
+Categories=Education;Literature;
+Keywords=Sanskrit;Tibetan;Buddhist;Mahabharata;dictionary;
+StartupWMClass=triveni

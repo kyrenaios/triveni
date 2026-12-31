@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <!-- Triveni: three rivers that become one -->
+  <rect x="10" y="10" width="108" height="108" rx="24" fill="#073642"/>
+  <g fill="none" stroke-linecap="round" stroke-width="9">
+    <path d="M30 26C30 58 64 56 64 88" stroke="#2aa198"/>
+    <path d="M98 26C98 58 64 56 64 88" stroke="#d9a441"/>
+    <path d="M64 24V104" stroke="#fdf6e3"/>
+  </g>
+</svg>
