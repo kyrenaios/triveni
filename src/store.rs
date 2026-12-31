@@ -1,10 +1,13 @@
 //! The library: one SQLite file, made by tools/library.py.
 
+use crate::ours::{Ours, Text};
 use flate2::read::ZlibDecoder;
 use rusqlite::{Connection, OpenFlags, OptionalExtension};
 use serde_json::Value;
+use std::cell::RefCell;
 use std::io::Read;
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 
 /// A text, as the lists show it.
 #[derive(Debug, Clone, PartialEq)]
@@ -67,6 +70,8 @@ pub enum Cell {
     Above,
     Text(String),
     Tibetan { wylie: String, unicode: String },
+    /// DharmaNexus's English, where ours has nothing yet.
+    Nexus(String),
 }
 
 impl Cell {
@@ -81,7 +86,7 @@ impl Cell {
 
     pub fn text(&self) -> Option<&str> {
         match self {
-            Cell::Text(t) => Some(t),
+            Cell::Text(t) | Cell::Nexus(t) => Some(t),
             Cell::Tibetan { wylie, .. } => Some(wylie),
             _ => None,
         }
@@ -133,13 +138,19 @@ impl Page {
         })
     }
 
-    /// The versions to show at first: the best English (DharmaNexus's
-    /// where there is no other that is whole), the Tibetan, and
+    /// The versions to show at first: the best English (ours before
+    /// DharmaNexus's, and a person's before ours if ours is barely begun), the Tibetan, and
     /// Kumarajiva's Chinese or that which has most of the text.
     pub fn first_choice(&self) -> Vec<String> {
         let mut english: Vec<&Version> = self.versions.iter().filter(|v| v.lang == "en").collect();
-        // A translation barely begun is no use beside one that is whole
-        english.sort_by_key(|v| (v.filled < 0.5, v.kind));
+        english.sort_by_key(|v| match (v.kind, v.filled >= 0.5) {
+            (Kind::Ours, true) => 0,
+            (Kind::Human, true) => 1,
+            // The rows it lacks have DharmaNexus's
+            (Kind::Ours, false) => 2,
+            (Kind::Nexus, _) => 3,
+            _ => 4,
+        });
         let most = |lang: &str| {
             let of = || self.versions.iter().filter(|v| v.lang == lang && v.filled >= 0.3);
             of().find(|v| v.by.contains("鳩摩羅什") && v.filled >= 0.6)
@@ -170,13 +181,85 @@ pub fn default_path() -> PathBuf {
     std::env::var_os("TRIVENI_LIBRARY").map(PathBuf::from).unwrap_or_else(|| data_dir().join("library.sqlite"))
 }
 
+/// The name of our translation among the versions of a text, and that of the
+/// one it stands in for.
+pub const OURS: &str = "English, ours";
+pub const NEXUS: &str = "English, DharmaNexus";
+/// The share of its rows from which on a translation of ours is whole.
+pub const WHOLE: f64 = 0.95;
+
+/// Our translation of a text by its pages, a cell for each row.
+type Placed = Vec<Vec<Cell>>;
+
 pub struct Store {
     pub db: Connection,
+    pub ours: Ours,
+    /// The text read last.
+    placed: RefCell<Option<(String, Rc<Placed>)>>,
+}
+
+/// The number of a segment, "12" or "3_4", so that they sort as in the text.
+fn order(segment: &str) -> Vec<(u64, String)> {
+    let mut out: Vec<(u64, String)> = Vec::new();
+    for part in segment.split(|c: char| !c.is_alphanumeric()) {
+        let digits = part.len() - part.trim_start_matches(|c: char| c.is_ascii_digit()).len();
+        out.push((part[..digits].parse().unwrap_or(u64::MAX), part[digits..].into()));
+    }
+    out
+}
+
+/// Put a translation at the rows, of which the first segments are given. A
+/// unit goes to the first of its rows, and the others say that it is above.
+fn place(text: &Text, starts: &[String]) -> Vec<Cell> {
+    let mut out = vec![Cell::Unaligned; starts.len()];
+    let starts: Vec<_> = starts.iter().map(|s| order(s)).collect();
+    for unit in text.units.iter().filter(|u| !u.en.trim().is_empty()) {
+        let segments = unit.segs.iter().filter_map(|s| s.split_once(':'));
+        let mut at: Vec<usize> = segments.filter_map(|(_, n)| starts.partition_point(|s| *s <= order(n)).checked_sub(1)).collect();
+        at.sort_unstable();
+        at.dedup();
+        let Some(&first) = at.first() else { continue };
+        out[first] = Cell::Text(match &out[first] {
+            Cell::Text(before) => format!("{before} {}", unit.en.trim()),
+            _ => unit.en.trim().into(),
+        });
+        for &i in &at[1..] {
+            if out[i] == Cell::Unaligned && i - first < 12 {
+                out[i] = Cell::Above;
+            }
+        }
+    }
+    out
+}
+
+/// Ours, and where it has nothing DharmaNexus's.
+fn completed(ours: &[Cell], nexus: &[Cell]) -> Vec<Cell> {
+    let mut theirs = false;
+    let row = |(ours, nexus): (&Cell, &Cell)| {
+        let cell = match (ours, nexus) {
+            (Cell::Unaligned, Cell::Text(t)) => Cell::Nexus(t.clone()),
+            // Part of a passage of theirs, if that is what stands above
+            (Cell::Unaligned, Cell::Above) if theirs => Cell::Above,
+            (ours, _) => ours.clone(),
+        };
+        theirs = matches!(ours, Cell::Unaligned) && cell != Cell::Unaligned;
+        cell
+    };
+    ours.iter().zip(nexus).map(row).collect()
+}
+
+/// What there is to know of a translation before it is taken in.
+pub struct Found {
+    pub text: Text,
+    pub title: String,
+    pub filled: f64,
+    /// We have another translation of this text.
+    pub replaces: bool,
 }
 
 const WORK: &str = "SELECT id, file, shelf, category, author, title,
     (SELECT group_concat(kind) FROM versions WHERE work = works.id AND lang = 'en'
-        AND (kind != 'ai-ours' OR filled >= 0.95)) FROM works";
+        AND kind != 'ai-ours') FROM works";
 
 fn work(r: &rusqlite::Row) -> rusqlite::Result<Work> {
     let kinds: Option<String> = r.get(6)?;
@@ -195,7 +278,58 @@ impl Store {
     pub fn open(path: &Path) -> rusqlite::Result<Store> {
         let db = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX)?;
         db.query_row("SELECT count(*) FROM shelves", [], |r| r.get::<_, i64>(0))?;
-        Ok(Store { db })
+        let ours = Ours::open(&crate::ours::default_path()).map_err(rusqlite::Error::InvalidParameterName)?;
+        Ok(Store { db, ours, placed: RefCell::default() })
+    }
+
+    /// The first segment of each row, by pages.
+    fn starts(&self, file: &str) -> Result<Vec<Vec<String>>, String> {
+        let pages: Vec<Vec<u8>> = self
+            .db
+            .prepare_cached("SELECT sanskrit FROM pages JOIN works ON works.id = work WHERE file = ?1 ORDER BY n")
+            .and_then(|mut q| q.query_map([file], |r| r.get(0))?.collect())
+            .map_err(|e| e.to_string())?;
+        pages.iter().map(|p| Ok(unpack(p)?.as_array().into_iter().flatten().map(|r| text(&r[2])).collect())).collect()
+    }
+
+    /// Our translation by the pages of the library; none if there is none.
+    fn placed(&self, file: &str) -> Result<Option<Rc<Placed>>, String> {
+        if let Some((_, placed)) = self.placed.borrow().as_ref().filter(|(f, _)| f == file) {
+            return Ok(Some(placed.clone()));
+        }
+        let Some(text) = self.ours.get(file)? else { return Ok(None) };
+        let starts = self.starts(file)?;
+        let mut cells = place(&text, &starts.concat()).into_iter();
+        let placed = Rc::new(starts.iter().map(|page| cells.by_ref().take(page.len()).collect()).collect::<Placed>());
+        self.placed.replace(Some((file.into(), placed.clone())));
+        Ok(Some(placed))
+    }
+
+    /// Look at a translation, and whether the library has its text.
+    pub fn look_at(&self, text: Text) -> Result<Found, String> {
+        let title: Option<String> = self
+            .db
+            .query_row("SELECT title FROM works WHERE file = ?1", [&text.file], |r| r.get(0))
+            .optional()
+            .map_err(|e| e.to_string())?;
+        let title = title.ok_or_else(|| format!("the library has no text {}", text.file))?;
+        let cells = place(&text, &self.starts(&text.file)?.concat());
+        let filled = cells.iter().filter(|c| **c != Cell::Unaligned).count() as f64 / cells.len().max(1) as f64;
+        if filled == 0.0 {
+            return Err(format!("nothing in it belongs to a row of {title}"));
+        }
+        let replaces = self.ours.get(&text.file)?.is_some_and(|now| now != text);
+        Ok(Found { text, title, filled, replaces })
+    }
+
+    pub fn take_in(&self, found: Vec<Found>) -> Result<(), String> {
+        self.placed.take();
+        self.ours.put(&found.into_iter().map(|f| (f.text, f.filled)).collect::<Vec<_>>())
+    }
+
+    pub fn remove(&self, file: &str) -> Result<(), String> {
+        self.placed.take();
+        self.ours.remove(file)
     }
 
     pub fn shelves(&self) -> rusqlite::Result<Vec<String>> {
@@ -209,7 +343,14 @@ impl Store {
 
     /// All the texts, in the order of the shelves.
     pub fn works(&self) -> rusqlite::Result<Vec<Work>> {
-        self.db.prepare(&format!("{WORK} ORDER BY shelf, id"))?.query_map([], work)?.collect()
+        let mut works: Vec<Work> = self.db.prepare(&format!("{WORK} ORDER BY shelf, id"))?.query_map([], work)?.collect::<Result<_, _>>()?;
+        let whole = self.ours.entries().map_err(rusqlite::Error::InvalidParameterName)?;
+        for work in &mut works {
+            if whole.iter().any(|e| e.filled >= WHOLE && e.file == work.file) {
+                work.english = Some(Kind::Ours);
+            }
+        }
+        Ok(works)
     }
 
     pub fn labels(&self, work: i64) -> rusqlite::Result<Vec<String>> {
@@ -254,14 +395,14 @@ impl Store {
                     .collect(),
             });
         }
-        let versions: Vec<Version> = self
+        let mut versions: Vec<Version> = self
             .db
-            .prepare_cached("SELECT n, lang, name, by, kind, filled FROM versions WHERE work = ?1 ORDER BY n")?
+            .prepare_cached("SELECT n, lang, name, by, kind, filled FROM versions WHERE work = ?1 AND kind != 'ai-ours' ORDER BY n")?
             .query_map([work.id], |r| {
                 Ok(Version { n: r.get(0)?, lang: r.get(1)?, name: r.get(2)?, by: r.get(3)?, kind: Kind::new(&r.get::<_, String>(4)?), filled: r.get(5)? })
             })?
             .collect::<Result<_, _>>()?;
-        let mut cells = Vec::new();
+        let mut cells: Vec<Vec<Cell>> = Vec::new();
         for v in &versions {
             let body: Option<Vec<u8>> = self
                 .db
@@ -270,6 +411,16 @@ impl Store {
                 .optional()?;
             let body = body.map(|b| unpack(&b)).transpose()?.unwrap_or_default();
             cells.push((0..rows.len()).map(|i| Cell::new(&body[i])).collect());
+        }
+        if let Some(placed) = self.placed(file)? {
+            let entry = self.ours.entries()?.into_iter().find(|e| e.file == file);
+            let (by, filled) = entry.map(|e| (e.models, e.filled)).unwrap_or_default();
+            let mut ours = placed.get(n as usize).cloned().unwrap_or_default();
+            if let Some(nexus) = versions.iter().position(|v| v.kind == Kind::Nexus) {
+                ours = completed(&ours, &cells[nexus]);
+            }
+            versions.insert(0, Version { n: 0, lang: "en".into(), name: OURS.into(), by, kind: Kind::Ours, filled });
+            cells.insert(0, ours);
         }
         Ok(Some(Page { work, n, label, verse, parsed, rows, versions, cells, about: serde_json::from_str(&about)? }))
     }
@@ -300,7 +451,7 @@ pub mod tests {
              INSERT INTO shelves VALUES (0, 'Epics'), (1, 'Buddhist scriptures');
              INSERT INTO works VALUES (7, 'vajra', 1, 'Sūtra', '', 'Vajracchedikā', 3, 0, 1, '{\"edition\": \"Vaidya\"}');
              INSERT INTO versions VALUES (7, 1, 'en', 'English, DharmaNexus', 'x', 'ai-nexus', 1.0, '{}'),
-                (7, 2, 'en', 'English, ours', 'y', 'ai-ours', 0.1, '{}'), (7, 3, 'bo', 'Tibetan, D16', '', 'edition', 0.9, '{}'),
+                (7, 3, 'bo', 'Tibetan, D16', '', 'edition', 0.9, '{}'),
                 (7, 4, 'zh', 'Chinese, T220h', '玄奘譯', 'edition', 0.99, '{}'), (7, 5, 'zh', 'Chinese, T235', '鳩摩羅什譯', 'edition', 0.7, '{}');",
         )
         .unwrap();
@@ -311,17 +462,19 @@ pub mod tests {
         let body = "INSERT INTO bodies VALUES (7, 0, ?1, ?2)";
         db.execute(body, rusqlite::params![1, pack(serde_json::json!(["Thus by me", ""]))]).unwrap();
         db.execute(body, rusqlite::params![3, pack(serde_json::json!([["'di skad", "འདི་སྐད"], null]))]).unwrap();
-        Store { db }
+        let path = std::env::temp_dir().join(format!("triveni-test-{}-{:?}.sqlite", std::process::id(), std::thread::current().id()));
+        let _ = std::fs::remove_file(&path);
+        Store { db, ours: Ours::open(&path).unwrap(), placed: RefCell::default() }
     }
 
     #[test]
     fn a_page_has_a_cell_for_every_row_of_every_version() {
         let page = small().page("vajra", 0).unwrap().unwrap();
-        assert_eq!(page.cells.len(), 5);
+        assert_eq!(page.cells.len(), 4);
         assert!(page.cells.iter().all(|c| c.len() == 2));
         assert_eq!(page.cells[0], [Cell::Text("Thus by me".into()), Cell::Above]);
-        assert_eq!(page.cells[2], [Cell::Tibetan { wylie: "'di skad".into(), unicode: "འདི་སྐད".into() }, Cell::Unaligned]);
-        assert_eq!(page.cells[4], [Cell::Unaligned, Cell::Unaligned]);
+        assert_eq!(page.cells[1], [Cell::Tibetan { wylie: "'di skad".into(), unicode: "འདི་སྐད".into() }, Cell::Unaligned]);
+        assert_eq!(page.cells[3], [Cell::Unaligned, Cell::Unaligned]);
         assert!(page.rows[0].words[1].checked && !page.rows[0].words[0].checked);
     }
 
@@ -332,6 +485,45 @@ pub mod tests {
         assert_eq!(page.find("3"), Some(0));
         assert_eq!((page.find("3–3"), page.find("3-3"), page.find("3–99")), (Some(0), Some(0), None));
         assert!(small().page("vajra", 2).unwrap().is_none() && small().page("none", 0).unwrap().is_none());
+    }
+
+    #[test]
+    fn ours_stands_in_for_dharmanexus() {
+        use crate::ours::tests::text;
+        let store = small();
+        let taken = |units: &[(&[&str], &str)]| {
+            let found = store.look_at(text("vajra", units)).unwrap();
+            let said = (found.title.clone(), (found.filled * 3.0).round(), found.replaces);
+            store.take_in(vec![found]).unwrap();
+            said
+        };
+        // One row of three: the others keep what DharmaNexus has
+        assert_eq!(taken(&[(&["5", "6"], "Now")]), ("Vajracchedikā".into(), 1.0, false));
+        let page = store.page("vajra", 0).unwrap().unwrap();
+        assert_eq!((page.versions[0].name.as_str(), page.versions[0].by.as_str()), (OURS, "m"));
+        assert_eq!(page.cells[0], [Cell::Nexus("Thus by me".into()), Cell::Text("Now".into())]);
+        assert_eq!(page.first_choice()[0], OURS);
+        assert_eq!(store.works().unwrap()[0].english, Some(Kind::Nexus));
+        // All of it, over the end of a page, and before the first segment nothing
+        assert_eq!(taken(&[(&["1"], "lost"), (&["4", "5"], "Thus I"), (&["8", "9", "10"], "ends.")]).2, true);
+        assert_eq!(store.page("vajra", 0).unwrap().unwrap().cells[0], [Cell::Text("Thus I".into()), Cell::Text("ends.".into())]);
+        assert_eq!(store.page("vajra", 1).unwrap().unwrap().cells[0], [Cell::Above]);
+        assert_eq!(store.works().unwrap()[0].english, Some(Kind::Ours));
+        assert!(store.look_at(text("other", &[(&["1"], "x")])).is_err() && store.look_at(text("vajra", &[(&["1"], "x")])).is_err());
+        store.remove("vajra").unwrap();
+        assert_eq!(store.page("vajra", 0).unwrap().unwrap().first_choice()[0], NEXUS);
+    }
+
+    #[test]
+    fn what_is_above_is_theirs_or_ours() {
+        let (t, up, none) = (|t: &str| Cell::Text(t.into()), Cell::Above, Cell::Unaligned);
+        let ours = [none.clone(), none.clone(), t("o"), none.clone(), up.clone()];
+        let nexus = [t("a"), up.clone(), t("b"), up.clone(), t("c")];
+        // The fourth is part of their "b", which is not shown
+        assert_eq!(completed(&ours, &nexus), [Cell::Nexus("a".into()), up.clone(), t("o"), none, up]);
+        let mut segments = ["10", "9", "2_10", "2_9", "2"];
+        segments.sort_by_key(|s| order(s));
+        assert_eq!(segments, ["2", "2_9", "2_10", "9", "10"]);
     }
 
     #[test]

@@ -27,7 +27,7 @@ a sister of Diptych, which has the Greek and Latin classics.
 - **English marked AI is not reviewed.** "English, ours" was translated from
   this Sanskrit and nothing else. "English, DharmaNexus" may follow the Tibetan
   or the Chinese where they differ from the Sanskrit: it is shown where
-  there is no whole translation of ours or in print.
+  there is no translation of ours or in print.
 - **The analysis of the words is automatic** and sometimes wrong. The worst
   mistakes lose a "not": the word card points out where one may hide.
 - Printed translations were matched to the rows by a program, and may follow
@@ -75,8 +75,14 @@ what it finds goes to `translations/words/` with the reasons in a log beside it.
 
 `tools/translate.py` translates a text from the Sanskrit alone, 40 rows at a
 time, through `agy`; it can be stopped and run again. The results are in
-`translations/`; `tools/library.py LIBRARY --update TEXT` takes them in. Corrections to the
-analysis of words go in `translations/words/`.
+`translations/`. Corrections to the analysis of words go in `translations/words/`,
+and `tools/library.py LIBRARY --update TEXT` takes those in.
+
+The app keeps the translations in a database of its own,
+`~/.local/share/triveni/translations.sqlite`, which the library can be made again
+without. Import and export them, one text or all, with the pen below the list of
+texts (Ctrl+Shift+T), or take files in with `triveni --import FILE...`. Ours are
+shown in place of DharmaNexus's; rows that ours lacks still have DharmaNexus's.
 
 ## Ask an AI
 
@@ -88,6 +94,7 @@ and your question are sent to that service.
 
 | Key | |
 |---|---|
+| Ctrl+Shift+T | Our translations |
 | Ctrl+K | go to a text |
 | Alt+← and Alt+→ | the page before, the next |
 | Ctrl+D, Ctrl+T | the letters of the Sanskrit, of the Tibetan |

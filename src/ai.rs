@@ -214,7 +214,7 @@ mod tests {
     #[test]
     fn the_prompt_has_the_rows_and_the_versions_shown() {
         let page = crate::store::tests::small().page("vajra", 0).unwrap().unwrap();
-        let (system, input) = prompt(&page, &[0, 2], 0, &[("a".into(), "b".into())], "Who?");
+        let (system, input) = prompt(&page, &[0, 1], 0, &[("a".into(), "b".into())], "Who?");
         assert!(system.contains("Vajracchedikā") && system.contains("[1]") && system.contains("English, DharmaNexus (made by AI"));
         assert!(input.contains("[1] evaṃ mayā /\n  English, DharmaNexus = Thus by me\n  Tibetan, D16 = 'di skad\n[2] atha\n</passage>"));
         assert!(input.ends_with("Reader: a\n\nYou: b\n\nReader: Who?"));

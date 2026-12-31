@@ -2,6 +2,7 @@ pub mod ai;
 pub mod align;
 pub mod dictionary;
 pub mod markup;
+pub mod ours;
 pub mod script;
 pub mod search;
 pub mod settings;

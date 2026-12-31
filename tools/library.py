@@ -311,10 +311,6 @@ def build(job):
     pages = paginate(rows, verse)
 
     versions = []
-    ours = HERE.parent / "translations" / f"{name}.json"
-    if ours.exists():
-        units = load(ours)
-        versions.append(("en", "English, ours", units[0]["model"], cells([(u["segs"], u["en"]) for u in units], rows, of_segment), {"kind": "ai-ours"}))
     for who, list_ in pairs:
         units, missed = human(list_, segments)
         body = cells(units, rows, of_segment)

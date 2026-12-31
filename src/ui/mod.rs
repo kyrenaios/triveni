@@ -6,6 +6,7 @@ mod ask;
 mod dictionary;
 mod grip;
 mod library;
+mod manager;
 mod reader;
 mod rows;
 mod sides;
@@ -31,7 +32,7 @@ pub struct Ui {
     pub reader: reader::Reader,
     pub ask: ask::Ask,
     pub popup: dictionary::Popup,
-    pub works: Rc<Vec<Work>>,
+    works: RefCell<Rc<Vec<Work>>>,
     pub page: RefCell<Option<Rc<Page>>>,
 }
 
@@ -141,7 +142,7 @@ pub fn open(app: &adw::Application, page: Option<String>) {
         reader,
         ask,
         popup,
-        works,
+        works: RefCell::new(works),
         page: RefCell::default(),
     });
     ui.restyle();
@@ -202,6 +203,45 @@ fn ui_font(s: &Settings) -> String {
 }
 
 impl Ui {
+    /// All the texts, in the order of the shelves.
+    pub fn works(&self) -> Rc<Vec<Work>> {
+        self.works.borrow().clone()
+    }
+
+    /// Our translation of these texts has come or gone (`there`): show it
+    /// wherever DharmaNexus's was chosen, or that again.
+    pub fn translated(self: &Rc<Self>, files: &[String], there: bool) {
+        match self.store.works() {
+            Ok(works) => drop(self.works.replace(Rc::new(works))),
+            Err(e) => eprintln!("triveni: {e}"),
+        }
+        let (was, now) = if there { (store::NEXUS, store::OURS) } else { (store::OURS, store::NEXUS) };
+        {
+            let mut settings = self.settings.borrow_mut();
+            for file in files {
+                if let Some(chosen) = settings.versions.get_mut(file) {
+                    let had = chosen.iter().any(|v| v == now);
+                    chosen.retain(|v| !(had && v == was));
+                    chosen.iter_mut().filter(|v| *v == was).for_each(|v| *v = now.into());
+                }
+            }
+            settings.save();
+        }
+        library::show_found(self);
+        let page = self.page.borrow().clone();
+        if let Some(page) = page.filter(|p| files.contains(&p.work.file)) {
+            // At the same place, and the talk about it stays
+            match self.store.page(&page.work.file, page.n) {
+                Ok(Some(page)) => {
+                    self.page.replace(Some(Rc::new(page)));
+                    reader::rewrite(self);
+                }
+                Ok(None) => {}
+                Err(e) => self.reader.say("This page could not be read", &e),
+            }
+        }
+    }
+
     /// Apply the palette and the typefaces.
     pub fn restyle(&self) {
         let settings = self.settings.borrow();
@@ -301,6 +341,7 @@ impl Ui {
             ui.ask.entry.grab_focus();
         });
         action("appearance", &["<Control>comma"], appearance::show);
+        action("translations", &["<Control><Shift>t"], manager::show);
         action("about", &["F1"], about::show);
         action("next", &["<Alt>Right", "<Control>Page_Down"], |ui| ui.turn_page(1));
         action("previous", &["<Alt>Left", "<Control>Page_Up"], |ui| ui.turn_page(-1));

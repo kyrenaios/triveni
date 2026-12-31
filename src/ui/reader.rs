@@ -384,6 +384,7 @@ fn cell(cell: &Cell, lang: &str, ai: bool, wylie: bool) -> (String, Vec<&'static
     };
     match cell {
         Cell::Text(t) => (if ai { emphasis(t) } else { escape(t) }.replace("{?}", "<sup>?</sup>"), vec![class]),
+        Cell::Nexus(t) => (format!("<span size=\"70%\" alpha=\"60%\">DharmaNexus  </span>{}", emphasis(t).replace("{?}", "<sup>?</sup>")), vec![class]),
         Cell::Tibetan { wylie: w, unicode } => (escape(if wylie { w } else { unicode }), vec![class]),
         Cell::Above => ("↑".into(), vec!["unaligned"]),
         Cell::Unaligned => ("not aligned".into(), vec!["unaligned"]),
@@ -400,6 +401,7 @@ fn margin(page: &Page, index: usize) -> String {
 /// Show the page again as it is now chosen, at the same place.
 pub fn rewrite(ui: &Rc<Ui>) {
     let Some(page) = ui.page.borrow().clone() else { return };
+    offer_versions(ui, &page);
     fill(ui, &page, ui.reader.rows.anchor());
 }
 
@@ -539,6 +541,7 @@ fn row(ui: &Rc<Ui>, page: &Rc<Page>, i: usize, order: &[Option<usize>]) -> gtk::
         text.set_selectable(true);
         match page.cells[v][i] {
             Cell::Unaligned => text.set_tooltip_text(Some("The program found nothing to match here; the version may still have it")),
+            Cell::Nexus(_) => text.set_tooltip_text(Some("Not translated by us yet: this is DharmaNexus's")),
             Cell::Above => text.set_tooltip_text(Some("Part of the passage above")),
             _ => {}
         }

@@ -147,7 +147,7 @@ impl Library {
             english.add(adw::Toggle::builder().name(name).label(label).build());
         }
         english.set_active_name(Some("all"));
-        let status = gtk::Label::builder().css_classes(["sync"]).xalign(0.0).build();
+        let status = gtk::Label::builder().css_classes(["sync"]).xalign(0.0).hexpand(true).ellipsize(pango::EllipsizeMode::End).build();
 
         let top = gtk::Box::builder()
             .orientation(gtk::Orientation::Vertical)
@@ -159,14 +159,21 @@ impl Library {
         top.append(&search);
         top.append(&english);
         let bottom = gtk::Box::builder()
-            .orientation(gtk::Orientation::Vertical)
             .spacing(4)
             .margin_start(14)
-            .margin_end(14)
-            .margin_top(8)
-            .margin_bottom(10)
+            .margin_end(8)
+            .margin_top(4)
+            .margin_bottom(6)
             .build();
         bottom.append(&status);
+        bottom.append(
+            &gtk::Button::builder()
+                .icon_name("document-edit-symbolic")
+                .tooltip_text("Our translations: import, export (Ctrl+Shift+T)")
+                .css_classes(["flat"])
+                .action_name("win.translations")
+                .build(),
+        );
 
         let bars = adw::ToolbarView::new();
         let header = adw::HeaderBar::builder().show_end_title_buttons(false).build();
@@ -220,11 +227,11 @@ const MOST: usize = 100;
 
 /// The numbers of the texts whose title or author is like this, best first.
 fn matching(ui: &Ui, typed: &str) -> Vec<usize> {
-    ui.shelves.index.get_or_init(|| Index::new(&ui.works)).find(typed)
+    ui.shelves.index.get_or_init(|| Index::new(&ui.works())).find(typed)
 }
 
 /// List what the search finds, or the shelves if there is no search.
-fn show_found(ui: &Rc<Ui>) {
+pub fn show_found(ui: &Rc<Ui>) {
     let shelves = &ui.shelves;
     let typed = shelves.search.text();
     let searching = !typed.trim().is_empty();
@@ -234,16 +241,16 @@ fn show_found(ui: &Rc<Ui>) {
     shelves.categories.set_visible(!searching);
     if !searching {
         show_first(ui);
-        let read = ui.works.iter().filter(|w| w.english.is_some()).count();
-        shelves.status.set_text(&format!("{} texts, {} with English", grouped(ui.works.len() as i64), grouped(read as i64)));
+        let read = ui.works().iter().filter(|w| w.english.is_some()).count();
+        shelves.status.set_text(&format!("{} texts, {} with English", grouped(ui.works().len() as i64), grouped(read as i64)));
         return;
     }
     shelves.first.set_visible(false);
     let chosen = shelves.english.active_name();
     let all = matching(ui, &typed);
-    let found: Vec<usize> = all.iter().copied().filter(|&i| passes(&ui.works[i], chosen.as_deref())).collect();
+    let found: Vec<usize> = all.iter().copied().filter(|&i| passes(&ui.works()[i], chosen.as_deref())).collect();
     for &i in found.iter().take(MOST) {
-        let work = &ui.works[i];
+        let work = &ui.works()[i];
         WORKS.add(ui, &shelves.found, i, &row(&work.title, &more(work)), work.file.clone());
     }
     // (The list would throw out a placeholder with its rows)
@@ -265,7 +272,7 @@ pub fn connect(ui: &Rc<Ui>) {
     let order = ui.store.categories().unwrap_or_default();
     let names = ui.store.shelves().unwrap_or_default();
     let all: Rc<Vec<(String, Vec<Category>)>> = Rc::new(
-        names.into_iter().enumerate().map(|(i, name)| (name, categories(&ui.works, &order, i))).filter(|(_, inside)| !inside.is_empty()).collect(),
+        names.into_iter().enumerate().map(|(i, name)| (name, categories(&ui.works(), &order, i))).filter(|(_, inside)| !inside.is_empty()).collect(),
     );
     for (i, (name, inside)) in all.iter().enumerate() {
         let count = inside.iter().map(|c| c.works.len()).sum();
@@ -295,7 +302,7 @@ pub fn connect(ui: &Rc<Ui>) {
             // The list may be a few letters behind
             show_found(&ui);
             if let Some(row) = ui.shelves.found.row_at_index(0) {
-                open_work(&ui, &ui.works[number(&row)].file);
+                open_work(&ui, &ui.works()[number(&row)].file);
             }
         }
     });
@@ -341,7 +348,7 @@ fn texts(n: usize) -> String {
 /// Whether a category has a text that the choice above lets through.
 fn has_wanted(ui: &Ui, c: &Category) -> bool {
     let english = ui.shelves.english.active_name();
-    c.works.iter().any(|&w| passes(&ui.works[w], english.as_deref()))
+    c.works.iter().any(|&w| passes(&ui.works()[w], english.as_deref()))
 }
 
 /// What to list of a shelf: its categories, but one row for those that are
@@ -399,7 +406,7 @@ fn opens_works(ui: &Rc<Ui>, list: &gtk::ListBox) {
     let weak = Rc::downgrade(ui);
     list.connect_row_activated(move |_, row| {
         if let Some(ui) = weak.upgrade() {
-            open_work(&ui, &ui.works[number(row)].file);
+            open_work(&ui, &ui.works()[number(row)].file);
         }
     });
 }
@@ -415,7 +422,7 @@ fn show_first(ui: &Rc<Ui>) {
     list.remove_all();
     let starred = ui.settings.borrow().favorite_works.clone();
     let chosen = ui.shelves.english.active_name();
-    for (i, work) in ui.works.iter().enumerate().filter(|(_, w)| is_first(w, &starred)) {
+    for (i, work) in ui.works().iter().enumerate().filter(|(_, w)| is_first(w, &starred)) {
         if passes(work, chosen.as_deref()) {
             FIRST.add(ui, list, i, &row(&work.title, &more(work)), work.file.clone());
         }
@@ -429,7 +436,7 @@ fn show_works(ui: &Rc<Ui>, category: &Category) {
     WORKS.arrange(&list);
     let chosen = ui.shelves.english.active_name();
     for &i in &category.works {
-        let work = &ui.works[i];
+        let work = &ui.works()[i];
         if passes(work, chosen.as_deref()) {
             WORKS.add(ui, &list, i, &row(&work.title, &more(work)), work.file.clone());
         }
@@ -439,7 +446,7 @@ fn show_works(ui: &Rc<Ui>, category: &Category) {
 }
 
 /// Open a text at its beginning.
-fn open_work(ui: &Rc<Ui>, file: &str) {
+pub fn open_work(ui: &Rc<Ui>, file: &str) {
     ui.go(&format!("{file}/0"));
     if ui.library.is_collapsed() {
         ui.library.set_show_sidebar(false);
@@ -465,7 +472,8 @@ pub fn find(ui: &Rc<Ui>) {
     let fill = move |text: &str| {
         let Some(ui) = weak.upgrade() else { return };
         shown.remove_all();
-        for work in matching(&ui, text).into_iter().take(40).map(|i| &ui.works[i]) {
+        let works = ui.works();
+        for work in matching(&ui, text).into_iter().take(40).map(|i| &works[i]) {
             let category = work.category.replace('/', " · ");
             let row = row(&work.title, &if work.author.is_empty() { category } else { format!("{} · {category}", work.author) });
             row.set_widget_name(&work.file);
