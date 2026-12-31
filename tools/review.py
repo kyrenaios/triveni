@@ -98,7 +98,7 @@ def main():
             shown.append(f"{k}. In: {lines}\n   Line: {sanskrit[c['seg']]}\n   Was: {' + '.join(c['was'])}\n   Now: {' ; '.join(' | '.join(w) for w in c['words'])}")
 
         def read(answer):
-            said = {int(k): (yes.lower() == "yes", why.strip()) for k, yes, why in re.findall(r"^\s*`?(\d+)[.:]?\s+(yes|no)\b[\s:,–-]*(.*?)`?\s*$", answer, re.M | re.I)}
+            said = {int(k): (yes.lower() == "yes", why.strip()) for k, yes, why in re.findall(r"^\s*`?(\d+)[.:]?\s+(yes|no)\b[ \t:,–-]*(.*?)`?[ \t]*$", answer, re.M | re.I)}
             if set(said) != set(range(1, len(part) + 1)):
                 raise ValueError(f"judged {len(said)} of {len(part)} corrections: {answer[-150:]!r}")
             return [{"n": n, "dropped": items[n], "why": said[k][1]} for k, n in enumerate(part, 1) if not said[k][0]]
