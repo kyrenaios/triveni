@@ -21,8 +21,60 @@ const ENGLISH: &str = " a an and anonymous anthology appended bower buddhist cha
     diplomatic dramatic dutt edition english extracts fragments from in index inscription larger manual manuscript ms of on other part rup sastri \
     selected sithor sanskrit s tamil text texts the tradition translation treatises two unidentified vat vavilla verses with work ritual prè ";
 
+/// What stands in the brackets of titles, in English and in Sanskrit, written
+/// by hand: # is a number, and ~ joins to the word before.
+const BRACKETS: &str = include_str!("brackets.tsv");
+
+/// What stands in brackets after a title, in Devanagari: "chapters 1–2" as
+/// अध्यायाः १–२. None if there is English in it that the list does not have.
+fn bracket(text: &str) -> Option<String> {
+    static ALL: LazyLock<HashMap<&str, &str>> = LazyLock::new(|| BRACKETS.lines().filter_map(|l| l.split_once('\t')).collect());
+    let number = |w: &str| w.starts_with(|c: char| c.is_ascii_digit()) && w.chars().all(|c| c.is_ascii_digit() || ".,–-abcd".contains(c));
+    let longest = ALL.keys().map(|k| k.split(' ').count()).max().unwrap_or(1);
+    // Words, and the marks after them
+    let words: Vec<(&str, &str)> = text.split_whitespace().map(|w| w.split_at(w.trim_end_matches([',', ';', ':']).len())).collect();
+    let mut out = String::new();
+    let mut at = 0;
+    let mut joins = false;
+    // The books of the epics have names of their own
+    let book = if text.contains("parvan") || text.contains("Harivaṃśa") { "parva #" } else if text.contains("kāṇḍa") { "kāṇḍam #" } else { "granthaḥ #" };
+    while at < words.len() {
+        let phrase = (1..=longest.min(words.len() - at)).rev().find_map(|n| {
+            let these = &words[at..at + n];
+            // No mark but at the end
+            these[..n - 1].iter().all(|w| w.1.is_empty()).then_some(())?;
+            let key = these.iter().map(|w| if number(w.0) { "#" } else { w.0 }).collect::<Vec<_>>().join(" ").to_lowercase();
+            let found = if key == "book #" { book } else { ALL.get(key.as_str())? };
+            let mut found = found.to_string();
+            for w in these.iter().filter(|w| number(w.0)) {
+                found = found.replacen('#', w.0, 1);
+            }
+            Some((n, found))
+        });
+        let word = words[at].0;
+        let (n, found, name) = match phrase {
+            Some((n, found)) => (n, found, false),
+            // A name; a word that has no marks on its letters may be English
+            None if number(word) || !word.is_ascii() => (1, word.to_string(), !number(word)),
+            None => return None,
+        };
+        let (found, join) = found.strip_prefix('~').map_or((found.as_str(), false), |f| (f, true));
+        if !out.is_empty() && !(join && joins) {
+            out.push(' ');
+        }
+        // The letters of quarters: 12ab
+        let letters = |w: &str| if number(w) { w.replace('a', "ka").replace('b', "kha").replace('c', "ga").replace('d', "gha") } else { w.into() };
+        out.push_str(&found.split(' ').map(letters).collect::<Vec<_>>().join(" "));
+        let mark = words[at + n - 1].1;
+        out.push_str(mark);
+        joins = name && mark.is_empty();
+        at += n;
+    }
+    Some(devanagari(&out))
+}
+
 /// A title in pieces, and whether each is Sanskrit and now in Devanagari.
-/// English words stay, and all that is in brackets.
+/// English words stay, and what is in brackets if the list lacks some of it.
 pub fn title(text: &str) -> Vec<(String, bool)> {
     let mut out: Vec<(String, bool)> = Vec::new();
     let mut add = |piece: &str, sanskrit: bool| {
@@ -34,7 +86,11 @@ pub fn title(text: &str) -> Vec<(String, bool)> {
     };
     let mut depth = 0;
     let mut word = String::new();
-    for c in text.chars().chain(['\0']) {
+    let mut skip = 0;
+    for (at, c) in text.char_indices().chain([(text.len(), '\0')]) {
+        if at < skip {
+            continue;
+        }
         // The marks that are written over letters belong to the word
         if c.is_alphabetic() || ('\u{300}'..='\u{36f}').contains(&c) {
             word.push(c);
@@ -44,6 +100,16 @@ pub fn title(text: &str) -> Vec<(String, bool)> {
             let english = ENGLISH.contains(&format!(" {} ", word.to_lowercase()));
             add(&word, depth == 0 && !english);
             word.clear();
+        }
+        if let Some((inside, _)) = text[at..].strip_prefix('(').and_then(|t| t.split_once(')'))
+            && let Some(sanskrit) = bracket(inside)
+        {
+            add("(", false);
+            // It is in Devanagari already, which stays
+            add(&sanskrit, true);
+            add(")", false);
+            skip = at + inside.len() + 2;
+            continue;
         }
         match c {
             '(' | '[' => depth += 1,
@@ -93,6 +159,16 @@ pub fn devanagari(text: &str) -> String {
     // After a consonant that has no vowel yet
     let mut open = false;
     while let Some(c) = rest.chars().next() {
+        // The commands of a typesetter are no Sanskrit
+        if c == '\\' {
+            if std::mem::take(&mut open) {
+                out.push(VIRAMA);
+            }
+            let end = rest[1..].find(|c: char| !c.is_ascii_alphabetic()).map_or(rest.len(), |n| n + 1);
+            out.push_str(&rest[..end]);
+            rest = &rest[end..];
+            continue;
+        }
         if let Some((roman, whole, sign)) = VOWELS.iter().find(|v| rest.starts_with(v.0)) {
             match (open, sign) {
                 (true, '\0') => {}
@@ -230,7 +306,13 @@ mod tests {
         let shown = |t: &str| title(t).into_iter().map(|(p, _)| p).collect::<String>();
         assert_eq!(shown("Vinayasūtra"), "विनयसूत्र");
         assert_eq!(shown("Daśarūpaka with Avaloka (chapters 1–2: Rasa)"), "दशरूपक with अवलोक (chapters 1–2: Rasa)");
-        assert_eq!(title("Buddhacarita (canto 15)")[1], (" (canto 15)".to_string(), false));
+        assert_eq!(shown("Buddhacarita (cantos 1–14)"), "बुद्धचरित (सर्गाः १–१४)");
+        assert_eq!(shown("Mahābhārata (book 11: Strīparvan)"), "महाभारत (पर्व ११: स्त्रीपर्वन्)");
+        assert_eq!(shown("Rāmāyaṇa (book 1: Bālakāṇḍa)"), "रामायण (काण्डम् १: बालकाण्ड)");
+        assert_eq!(shown("X (Kāśīkhaṇḍa only)").split_once(' ').unwrap().1, "(काशीखण्डमात्रम्)");
+        assert_eq!(shown("Kośa (chapter 9, verses 1–12ab)"), "कोश (अध्यायः ९, श्लोकाः १–१२कख)");
+        assert_eq!(shown("Kośa (Cambridge University Library Ms. Add. 1)"), "कोश (Cambridge University Library Ms. Add. 1)");
+        assert_eq!(devanagari("ta \\eme{t}"), "त \\eme{त्}");
     }
 
     #[test]

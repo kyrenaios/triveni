@@ -1,6 +1,7 @@
 //! The window: the library, the text, and at its side Ask and the source.
 
 mod about;
+mod annotate;
 mod appearance;
 mod ask;
 mod dictionary;
@@ -13,6 +14,7 @@ mod sides;
 
 use adw::prelude::*;
 use gtk::{gdk, gio, glib};
+use triveni::notes::Notes;
 use triveni::store::{self, Page, Store, Work};
 use triveni::settings::{COMPANION, LIBRARY, Settings};
 use triveni::theme;
@@ -22,6 +24,8 @@ use std::rc::Rc;
 pub struct Ui {
     pub settings: RefCell<Settings>,
     pub store: Store,
+    pub notes: Notes,
+    pub desk: annotate::Desk,
     pub css: gtk::CssProvider,
     /// The style sheet and the typeface of the interface in use.
     styled: RefCell<(String, String)>,
@@ -82,6 +86,15 @@ pub fn open(app: &adw::Application, page: Option<String>) {
             return;
         }
     };
+    let own = std::env::var_os("TRIVENI_NOTES").map_or_else(|| store::data_dir().join("notes.sqlite"), std::path::PathBuf::from);
+    let notes = match Notes::open(&own) {
+        Ok(notes) => notes,
+        Err(e) => {
+            eprintln!("triveni: {}: {e}", own.display());
+            app.quit();
+            return;
+        }
+    };
     let works = Rc::new(store.works().unwrap_or_default());
     let settings = Settings::load();
     let css = gtk::CssProvider::new();
@@ -133,6 +146,8 @@ pub fn open(app: &adw::Application, page: Option<String>) {
     let ui = Rc::new(Ui {
         settings: RefCell::new(settings),
         store,
+        notes,
+        desk: Default::default(),
         css,
         styled: RefCell::default(),
         window,
@@ -175,7 +190,9 @@ pub fn open(app: &adw::Application, page: Option<String>) {
     let window = ui.window.clone();
     let alive = RefCell::new(Some(ui));
     window.connect_close_request(move |_| {
-        alive.take();
+        if let Some(ui) = alive.take() {
+            annotate::finish(&ui);
+        }
         glib::Propagation::Proceed
     });
 }
@@ -235,6 +252,7 @@ impl Ui {
                 Ok(Some(page)) => {
                     self.page.replace(Some(Rc::new(page)));
                     reader::rewrite(self);
+                    annotate::refresh(self);
                 }
                 Ok(None) => {}
                 Err(e) => self.reader.say("This page could not be read", &e),
@@ -284,6 +302,7 @@ impl Ui {
         }
         if after != before {
             reader::rewrite(self);
+            annotate::refresh(self);
         }
     }
 
@@ -347,6 +366,8 @@ impl Ui {
         action("previous", &["<Alt>Left", "<Control>Page_Up"], |ui| ui.turn_page(-1));
         action("larger", &["<Control>plus", "<Control>equal"], |ui| ui.zoom(1.0));
         action("smaller", &["<Control>minus"], |ui| ui.zoom(-1.0));
+        action("underline", &["<Control>u"], annotate::underline);
+        action("note", &["<Control>m"], annotate::write);
         action("script", &["<Control>d"], |ui| ui.change(|s| s.in_devanagari = !s.in_devanagari));
         action("wylie", &["<Control>t"], |ui| ui.change(|s| s.in_wylie = !s.in_wylie));
         action("quit", &["<Control>q"], |ui| ui.window.close());
@@ -372,9 +393,11 @@ impl Ui {
             Ok(None) => return self.reader.say("Not in the library", &format!("There is no page {} of {file} here.", n + 1)),
             Err(e) => return self.reader.say("This page could not be read", &e),
         };
+        annotate::finish(self);
         self.page.replace(Some(page.clone()));
         reader::show_passages(self, &page);
         reader::show(self, &page);
+        annotate::refresh(self);
         ask::show_source(self);
         ask::clear(self);
         self.window.set_title(Some(&format!("{} — Triveṇī", page.work.title)));

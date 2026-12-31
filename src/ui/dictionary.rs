@@ -8,6 +8,7 @@ use adw::prelude::*;
 use gtk::{gdk, glib};
 use triveni::dictionary::{self, Dictionary};
 use triveni::markup::escape;
+use triveni::notes::Spot;
 use triveni::store::{Page, Word};
 use triveni::settings::{CARD_HEIGHT, CARD_WIDTH, Settings};
 use std::cell::{Cell, RefCell};
@@ -97,6 +98,10 @@ pub struct Popup {
     held: Rc<Cell<Option<Rect>>>,
     content: gtk::Box,
     db: RefCell<Option<Dictionary>>,
+    /// What a note would be on, if it is in the text.
+    spot: RefCell<Option<Spot>>,
+    /// The card has only a few buttons, and no size of its own.
+    small: Rc<Cell<bool>>,
 }
 
 impl Popup {
@@ -110,7 +115,8 @@ impl Popup {
         let at = Rc::new(Cell::new(Rect::default()));
         let size = Rc::new(Cell::new((0, 0)));
         let held: Rc<Cell<Option<Rect>>> = Rc::default();
-        let (word, wanted, kept) = (at.clone(), size.clone(), held.clone());
+        let small: Rc<Cell<bool>> = Rc::default();
+        let (word, wanted, kept, tight) = (at.clone(), size.clone(), held.clone(), small.clone());
         overlay.connect_get_child_position(move |overlay, card| {
             let window = (overlay.width(), overlay.height());
             let least = card.measure(gtk::Orientation::Horizontal, -1).0;
@@ -121,7 +127,7 @@ impl Popup {
                     Rect { x: r.x.min(window.0 - EDGE - w).max(EDGE), y: r.y.min(window.1 - EDGE - h).max(EDGE), w, h }
                 }
                 None => {
-                    let (w, h) = wanted.get();
+                    let (w, h) = if tight.get() { (0, 100) } else { wanted.get() };
                     let w = w.min(window.0 - 2 * EDGE).max(least);
                     place(window, word.get(), w, h.min(card.measure(gtk::Orientation::Vertical, w).1))
                 }
@@ -129,11 +135,16 @@ impl Popup {
             let w = r.w.max(least);
             Some(gdk::Rectangle::new(r.x, r.y, w, r.h.max(card.measure(gtk::Orientation::Vertical, w).0)))
         });
-        Popup { overlay, card, at, size, held, content, db: RefCell::default() }
+        Popup { overlay, card, at, size, held, content, db: RefCell::default(), spot: RefCell::default(), small }
     }
 
     pub fn hide(&self) {
         self.card.set_visible(false);
+    }
+
+    /// What the card is about, while it shows.
+    pub fn spot(&self) -> Option<Spot> {
+        self.spot.borrow().clone().filter(|_| self.card.is_visible())
     }
 
     /// Where the card is in the overlay.
@@ -143,7 +154,7 @@ impl Popup {
     }
 
     fn sides_at(&self, x: f64, y: f64) -> (i32, i32) {
-        self.rect().map_or((0, 0), |card| sides(card, x as i32, y as i32))
+        self.rect().filter(|_| !self.small.get()).map_or((0, 0), |card| sides(card, x as i32, y as i32))
     }
 }
 
@@ -159,6 +170,12 @@ fn label(markup: &str, classes: &[&str]) -> gtk::Label {
 }
 
 pub fn connect(ui: &Rc<Ui>) {
+    let weak = Rc::downgrade(ui);
+    ui.popup.card.connect_visible_notify(move |card| {
+        if let Some(ui) = weak.upgrade().filter(|_| !card.is_visible()) {
+            ui.reader.choose(None);
+        }
+    });
     let keys = gtk::EventControllerKey::new();
     keys.set_propagation_phase(gtk::PropagationPhase::Capture);
     let weak = Rc::downgrade(ui);
@@ -263,6 +280,8 @@ pub enum Words {
     /// Those with a colour of their own, among others that are of no
     /// dictionary here.
     Marked,
+    /// None.
+    No,
 }
 
 /// What is looked up: the word as it is written, and the words in it.
@@ -271,11 +290,14 @@ struct Asked {
     written: String,
     words: Vec<Word>,
     parsed: bool,
+    /// What another edition has here.
+    readings: Vec<String>,
 }
 
 /// The word of this number in the row, and the words that the analysis has for
 /// it.
 fn words_at(page: &Page, row: usize, number: usize) -> Option<Asked> {
+    let at = row;
     let row = &page.rows[row];
     let written: Vec<&str> = row.text.split_whitespace().collect();
     let forms: Vec<&str> = row.words.iter().map(|w| w.form.as_str()).collect();
@@ -285,7 +307,9 @@ fn words_at(page: &Page, row: usize, number: usize) -> Option<Asked> {
     }
     let range = triveni::align::align(&written, &forms).into_iter().nth(number)?;
     let words = row.words[range].to_vec();
-    Some(Asked { written: word.into(), parsed: !words.is_empty(), words })
+    let marked = row.marks.iter().any(|m| m.0 == number);
+    let readings = page.readings(at).into_iter().filter(|r| marked && (r.contains(word) || r.starts_with("Only"))).collect();
+    Some(Asked { written: word.into(), parsed: !words.is_empty(), words, readings })
 }
 
 /// Another way to cut a word: after a long a, "not" may hide.
@@ -318,8 +342,9 @@ fn is_marked(text: &gtk::Label, byte: i32) -> bool {
     }
 }
 
-/// Look up the words selected in this label.
-pub fn watch(ui: &Rc<Ui>, text: &gtk::Label, words: Words) {
+/// Look up the words selected in this label; or if it is this side of a row
+/// of the text, offer to underline them.
+pub fn watch(ui: &Rc<Ui>, text: &gtk::Label, words: Words, of_text: Option<(usize, String)>) {
     // The label's own gestures take the clicks: see the events themselves
     let events = gtk::EventControllerLegacy::new();
     events.set_propagation_phase(gtk::PropagationPhase::Capture);
@@ -327,20 +352,24 @@ pub fn watch(ui: &Rc<Ui>, text: &gtk::Label, words: Words) {
     let of = text.downgrade();
     events.connect_event(move |_, event| {
         if event.event_type() == gdk::EventType::ButtonRelease {
-            let (weak, of, words) = (weak.clone(), of.clone(), words.clone());
+            let (weak, of, words, of_text) = (weak.clone(), of.clone(), words.clone(), of_text.clone());
             glib::idle_add_local_once(move || {
                 let (Some(ui), Some(text)) = (weak.upgrade(), of.upgrade()) else { return };
+                let spot = of_text.and_then(|(row, side)| super::reader::chosen(&ui, &text, row, &side));
                 let found = selected(&text).and_then(|(word, number, byte, at)| {
                     let asked = match &words {
                         Words::Row(page, row) => words_at(page, *row, number)?,
                         Words::Marked if is_marked(&text, byte) => Asked { written: word, ..Default::default() },
-                        Words::Marked => return None,
+                        Words::Marked | Words::No => return None,
                     };
                     Some((asked, at))
                 });
                 match found {
-                    Some((asked, at)) => show(&ui, &text, asked, at),
-                    None => ui.popup.hide(),
+                    Some((asked, at)) => show(&ui, &text, asked, at, spot),
+                    None => match (spot, bounds(&text)) {
+                        (Some(spot), Some(at)) => super::annotate::offer(&ui, &text, at, spot),
+                        _ => ui.popup.hide(),
+                    },
                 }
             });
         }
@@ -375,13 +404,52 @@ fn selected(text: &gtk::Label) -> Option<(String, usize, i32, gdk::Rectangle)> {
     Some((word, number, byte(from), gdk::Rectangle::new(x + first.x() / scale, y + first.y() / scale, (width / scale).max(1), first.height() / scale)))
 }
 
-fn show(ui: &Rc<Ui>, text: &gtk::Label, asked: Asked, at: gdk::Rectangle) {
+/// Where the selection of a label starts, on the label.
+fn bounds(text: &gtk::Label) -> Option<gdk::Rectangle> {
+    let (from, to) = text.selection_bounds()?;
+    let byte = |n: i32| text.text().chars().take(n as usize).map(char::len_utf8).sum::<usize>() as i32;
+    let layout = text.layout();
+    let (x, y) = text.layout_offsets();
+    let (first, last) = (layout.index_to_pos(byte(from.min(to))), layout.index_to_pos(byte(from.max(to))));
+    let scale = gtk::pango::SCALE;
+    let width = if last.y() == first.y() { last.x() - first.x() } else { first.width() };
+    Some(gdk::Rectangle::new(x + first.x() / scale, y + first.y() / scale, (width / scale).max(1), first.height() / scale))
+}
+
+/// Point to this place in a widget.
+fn point(ui: &Rc<Ui>, by: &impl IsA<gtk::Widget>, at: gdk::Rectangle) -> bool {
     let corner = gtk::graphene::Point::new(at.x() as f32, at.y() as f32);
-    let Some(corner) = text.compute_point(&ui.popup.overlay, &corner) else { return };
+    let Some(corner) = by.compute_point(&ui.popup.overlay, &corner) else { return false };
     ui.popup.at.set(Rect { x: corner.x() as i32, y: corner.y() as i32, w: at.width(), h: at.height() });
+    ui.popup.held.set(None);
+    true
+}
+
+/// Show the card with only what is put in the box this gives.
+pub fn small(ui: &Rc<Ui>, by: &impl IsA<gtk::Widget>, at: gdk::Rectangle, spot: Spot) -> gtk::Box {
+    let popup = &ui.popup;
+    while let Some(child) = popup.content.first_child() {
+        popup.content.remove(&child);
+    }
+    let bar = gtk::Box::new(gtk::Orientation::Horizontal, 2);
+    popup.content.append(&bar);
+    popup.content.set_css_classes(&["few"]);
+    popup.small.set(true);
+    popup.spot.replace(Some(spot));
+    popup.card.set_visible(point(ui, by, at));
+    popup.overlay.queue_allocate();
+    bar
+}
+
+fn show(ui: &Rc<Ui>, text: &gtk::Label, asked: Asked, at: gdk::Rectangle, spot: Option<Spot>) {
+    if !point(ui, text, at) {
+        return;
+    }
+    ui.popup.small.set(false);
+    ui.popup.content.set_css_classes(&["dictionary"]);
+    ui.popup.spot.replace(spot);
     let size = (ui.settings.borrow().card_width as i32, ui.settings.borrow().card_height as i32);
     ui.popup.size.set(size);
-    ui.popup.held.set(None);
     fill(ui, &asked);
     ui.popup.card.set_visible(true);
     ui.popup.overlay.queue_allocate();
@@ -401,6 +469,9 @@ fn fill(ui: &Rc<Ui>, asked: &Asked) {
     let heading = label(&escape(&asked.written), &["en", "strong", "looked-up"]);
     heading.set_hexpand(true);
     top.append(&heading);
+    if ui.popup.spot.borrow().is_some() {
+        super::annotate::buttons(ui).iter().for_each(|b| top.append(b));
+    }
     let ask = gtk::Button::builder()
         .label("Explain here")
         .css_classes(["flat"])
@@ -410,12 +481,16 @@ fn fill(ui: &Rc<Ui>, asked: &Asked) {
     let (weak, word) = (Rc::downgrade(ui), asked.written.clone());
     ask.connect_clicked(move |_| {
         if let Some(ui) = weak.upgrade() {
+            let spot = ui.popup.spot();
             ui.popup.hide();
-            super::ask::explain(&ui, &word);
+            super::ask::explain(&ui, &word, spot);
         }
     });
     top.append(&ask);
     content.append(&top);
+    for reading in &asked.readings {
+        content.append(&label(&escape(reading), &["sync"]));
+    }
     let body = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(7).margin_end(10).build();
     let scroll = gtk::ScrolledWindow::builder()
         .hscrollbar_policy(gtk::PolicyType::Never)

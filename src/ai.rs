@@ -102,16 +102,24 @@ pub fn prompt(page: &Page, shown: &[usize], mode: usize, earlier: &[(String, Str
          If the passage does not answer the question, say so before drawing on general knowledge. \
          Put every word or phrase that you quote from the Sanskrit, Tibetan or Chinese between backticks, e.g. `śūnyatā`, \
          and nothing else: no translations, terms or citations. \
-         Answer in the language of the question, in light Markdown, without tables. {}",
+         Answer in the language of the question, in light Markdown, without tables. \
+         Only if the reader asks for notes or annotations on the text, end with them in a block that opens with {} on a line of its own \
+         and closes with ```, holding a JSON array of objects: {{\"place\": the number of the row, \"quote\": the words it is about, copied \
+         exactly from that one row, of the Sanskrit or of one version, or \"\" for the whole row, \"note\": the note itself, short}}. \
+         Then do not repeat the notes in the answer: say in a sentence what they cover. {}",
         if page.work.author.is_empty() { String::new() } else { format!("{}, ", page.work.author) },
         page.work.title,
         if versions.is_empty() { String::new() } else { format!(": {}", versions.iter().map(|v| v.1.as_str()).collect::<Vec<_>>().join("; ")) },
         page.rows.first().map_or("1", |r| &r.reference),
+        crate::notes::FENCE,
         MODES[mode.min(MODES.len() - 1)].1,
     );
     let mut input = String::from("<passage>\n");
     for (i, row) in page.rows.iter().enumerate() {
         input.push_str(&format!("[{}] {}\n", row.reference, row.text.replace('\n', " ")));
+        for reading in page.readings(i) {
+            input.push_str(&format!("  ({reading})\n"));
+        }
         for (v, _) in &versions {
             if let Some(text) = page.cells[*v][i].text() {
                 input.push_str(&format!("  {} = {text}\n", page.versions[*v].name));

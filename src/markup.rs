@@ -194,6 +194,130 @@ pub fn emphasis(text: &str) -> String {
     escape(text)
 }
 
+/// How a part of a text is to look: the attributes of a Pango span.
+pub type Style = Vec<(&'static str, String)>;
+
+/// Lay looks over parts of a text in markup, counted in the characters that
+/// are seen. Where two set the same thing, the first has it.
+pub fn over(markup: &str, looks: &[(std::ops::Range<usize>, Style)]) -> String {
+    if looks.is_empty() {
+        return markup.into();
+    }
+    let open_at = |at: usize| {
+        let mut set: Style = Vec::new();
+        for (name, value) in looks.iter().filter(|l| l.0.contains(&at)).flat_map(|l| &l.1) {
+            if !set.iter().any(|s| s.0 == *name) {
+                set.push((name, value.clone()));
+            }
+        }
+        set.iter().map(|(name, value)| format!(" {name}=\"{}\"", escape(value))).collect::<String>()
+    };
+    let mut out = String::with_capacity(markup.len() * 2);
+    let (mut at, mut now) = (0, String::new());
+    let mut rest = markup;
+    while let Some(c) = rest.chars().next() {
+        let len = match c {
+            '<' => rest.find('>').map_or(rest.len(), |n| n + 1),
+            '&' => rest.find(';').map_or(1, |n| n + 1),
+            c => c.len_utf8(),
+        };
+        let wanted = if c == '<' { String::new() } else { open_at(at) };
+        if wanted != now {
+            if !now.is_empty() {
+                out.push_str("</span>");
+            }
+            if !wanted.is_empty() {
+                out.push_str(&format!("<span{wanted}>"));
+            }
+            now = wanted;
+        }
+        out.push_str(&rest[..len]);
+        at += (c != '<') as usize;
+        rest = &rest[len..];
+    }
+    if !now.is_empty() {
+        out.push_str("</span>");
+    }
+    out
+}
+
+/// What is seen of a text in markup.
+pub fn plain(markup: &str) -> String {
+    let mut out = String::with_capacity(markup.len());
+    let mut tag = false;
+    for c in markup.chars() {
+        match c {
+            '<' => tag = true,
+            '>' => tag = false,
+            c if !tag => out.push(c),
+            _ => {}
+        }
+    }
+    for (entity, c) in [("&lt;", "<"), ("&gt;", ">"), ("&quot;", "\""), ("&#39;", "'"), ("&amp;", "&")] {
+        out = out.replace(entity, c);
+    }
+    out
+}
+
+/// The words of a text, as ranges of its characters.
+pub fn word_ranges(text: &str) -> Vec<std::ops::Range<usize>> {
+    let mut out: Vec<std::ops::Range<usize>> = Vec::new();
+    let mut space = true;
+    for (i, c) in text.chars().enumerate() {
+        if !c.is_whitespace() {
+            if space {
+                out.push(i..i);
+            }
+            if let Some(last) = out.last_mut() {
+                last.end = i + 1;
+            }
+        }
+        space = c.is_whitespace();
+    }
+    out
+}
+
+/// What the editor or the typist says in between: all that is in square,
+/// curly or pointed brackets, and the commands of a typesetter.
+pub fn editorial(text: &str) -> Vec<std::ops::Range<usize>> {
+    let chars: Vec<char> = text.chars().collect();
+    let mut out: Vec<std::ops::Range<usize>> = Vec::new();
+    let mut i = 0;
+    while i < chars.len() {
+        let end = match chars[i] {
+            '[' => Some(']'),
+            '{' => Some('}'),
+            '<' => Some('>'),
+            '⟨' => Some('⟩'),
+            _ => None,
+        }
+        .and_then(|close| (i..chars.len()).find(|&k| chars[k] == close))
+        .map(|k| k + 1);
+        let command = || (chars[i] == '\\').then(|| (i + 1..chars.len()).find(|&k| !chars[k].is_ascii_alphabetic()).unwrap_or(chars.len()));
+        match end.or_else(command) {
+            Some(end) => {
+                out.push(i..end);
+                i = end;
+            }
+            None => i += 1,
+        }
+    }
+    out
+}
+
+/// What a cell shows. The AI marks *italics*; in a printed translation, a star
+/// is that of a footnote.
+pub fn cell(cell: &crate::store::Cell, ai: bool, wylie: bool) -> String {
+    use crate::store::Cell;
+    match cell {
+        Cell::Text(t) => if ai { emphasis(t) } else { escape(t) }.replace("{?}", "<sup>?</sup>"),
+        Cell::Nexus(t) => emphasis(t).replace("{?}", "<sup>?</sup>"),
+        Cell::Tibetan { wylie: w, unicode } => escape(if wylie { w } else { unicode }),
+        Cell::Above => "↑".into(),
+        Cell::Unaligned => "not aligned".into(),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -227,6 +351,16 @@ mod tests {
         assert_eq!((a.cited, a.unknown), (1, vec!["9.9".to_string()]));
         let Block::Text(t) = &a.blocks[0] else { panic!() };
         assert!(t.contains("<a href=\"cite:7.1\">") && t.contains("<s>[9.9]</s>") && t.contains("[sic]"));
+    }
+
+    #[test]
+    fn looks_go_over_markup() {
+        let look = |name, value: &str| vec![(name, value.to_string())];
+        let out = over("a <i>b &amp; c</i> d", &[(2..5, look("alpha", "50%")), (4..8, look("alpha", "9%"))]);
+        assert_eq!(out, "a <i><span alpha=\"50%\">b &amp;</span><span alpha=\"9%\"> c</span></i><span alpha=\"9%\"> </span>d");
+        assert_eq!(plain(&out), "a b & c d");
+        assert_eq!(word_ranges(" ab\u{a0}| c"), [1..3, 4..5, 6..7]);
+        assert_eq!(editorial("a [sic] \\eme{b} (c) ["), [2..7, 8..12, 12..15]);
     }
 
     #[test]

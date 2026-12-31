@@ -75,7 +75,7 @@ what it finds goes to `translations/words/` with the reasons in a log beside it.
 
 `tools/translate.py` translates a text from the Sanskrit alone, 40 rows at a
 time, through `agy`; it can be stopped and run again. The results are in
-`translations/`. Corrections to the analysis of words go in `translations/words/`,
+`translations/`, and `tools/review.py` has Gemini go over them again. Corrections to the analysis of words go in `translations/words/`,
 and `tools/library.py LIBRARY --update TEXT` takes those in.
 
 The app keeps the translations in a database of its own,
@@ -90,11 +90,34 @@ Answers come through a command-line program that you have set up and logged in
 to: `agy` for Gemini, or `claude` for Claude. The passage, the versions shown
 and your question are sent to that service.
 
+## Take notes
+
+Select words in the text, or click the number of a row and Shift-click another,
+then choose Underline or Add note. A click on an underline shows its note, and all
+of them are in the Notes tab. A note on the Sanskrit is there in both scripts.
+
+You can also ask for notes, such as "annotate the difficult forms". The AI
+proposes them, each is looked for in the passage, and you choose which to add.
+
+An answer can be saved. Its question then comes first among the suggestions of
+that passage, and opens without the AI.
+
+Notes and saved questions are in `~/.local/share/triveni/notes.sqlite`: back it up.
+
+## Other editions
+
+The Buddhacarita notes where Cowell's edition differs from Johnston's, which is
+the text here (`tools/readings.py`). What only Cowell has is coloured, and words
+that he reads otherwise are underlined: point at the row, or look the word up.
+In all texts, what stands in square, curly or pointed brackets is dimmed.
+
 ## Keys
 
 | Key | |
 |---|---|
 | Ctrl+Shift+T | Our translations |
+| Ctrl+U, Ctrl+M | Underline what is selected, or add a note |
+| Ctrl+Enter | Save the note |
 | Ctrl+K | go to a text |
 | Alt+← and Alt+→ | the page before, the next |
 | Ctrl+D, Ctrl+T | the letters of the Sanskrit, of the Tibetan |

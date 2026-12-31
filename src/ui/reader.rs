@@ -5,9 +5,13 @@ use super::sides::{GAP, NUMBER, Sides, Way, bands, order, widths};
 use super::{Ui, grip};
 use adw::prelude::*;
 use gtk::glib;
-use triveni::markup::{emphasis, escape};
+use std::ops::Range;
+use triveni::markup::{self, escape};
+use triveni::notes::{self, Place, Spot};
+use triveni::script;
 use triveni::settings::{COLUMN, SHARE};
-use triveni::store::{Cell, Page};
+use triveni::store::{Cell, Mark, Page};
+use triveni::theme;
 use std::cell::{Cell as Held, RefCell};
 use std::collections::BTreeMap;
 use std::rc::Rc;
@@ -41,14 +45,38 @@ pub struct Reader {
     /// The text whose pages are in the drop-down.
     listed: RefCell<String>,
     filling: Held<bool>,
+    /// The row whose number was clicked last without Shift.
+    from: Held<Option<usize>>,
 }
 
 /// A row of the text on the screen.
 struct Line {
     row: gtk::Box,
     sides: Sides,
-    /// The versions: the label, its markup, and the name of the version.
-    cells: Vec<(gtk::Label, String, String)>,
+    texts: Vec<Shown>,
+}
+
+/// The Sanskrit or a version in a row.
+struct Shown {
+    label: gtk::Label,
+    /// The name of the version; empty for the Sanskrit.
+    side: String,
+    /// The name of another hand that this is of.
+    by: &'static str,
+    markup: String,
+    /// The reader's underlines, in the characters of the markup, and their
+    /// notes.
+    marks: RefCell<Vec<(Range<usize>, i64)>>,
+    looks: RefCell<Vec<(Range<usize>, markup::Style)>>,
+}
+
+impl Shown {
+    /// Its markup with all that lies over it. `named`: without columns, each
+    /// says what it is.
+    fn markup(&self, named: bool) -> String {
+        let name = |n: &str| if n.is_empty() { String::new() } else { format!("<span size=\"70%\" alpha=\"60%\">{}  </span>", escape(n)) };
+        format!("{}{}{}", name(if named { &self.side } else { "" }), name(self.by), markup::over(&self.markup, &self.looks.borrow()))
+    }
 }
 
 /// What stands before the text in a row (margins and number), and after it.
@@ -159,6 +187,7 @@ impl Reader {
             versions,
             listed: RefCell::default(),
             filling: Held::new(false),
+            from: Held::new(None),
         }
     }
 
@@ -202,11 +231,10 @@ impl Reader {
         if line.row.has_css_class("stacked") != stacked {
             if stacked { line.row.add_css_class("stacked") } else { line.row.remove_css_class("stacked") }
         }
-        for (text, markup, name) in &line.cells {
-            // Without columns, each says what it is
-            let markup = if stacked { format!("<span size=\"70%\" alpha=\"60%\">{}  </span>{markup}", escape(name)) } else { markup.clone() };
-            if text.label() != markup {
-                text.set_markup(&markup);
+        for text in &line.texts {
+            let markup = text.markup(stacked);
+            if text.label.label() != markup {
+                text.label.set_markup(&markup);
             }
         }
     }
@@ -220,6 +248,13 @@ impl Reader {
         self.status.set_title(title);
         self.status.set_description(Some(&escape(more)));
         self.stack.set_visible_child_name("say");
+    }
+
+    /// Light up the rows chosen by their numbers.
+    pub fn choose(&self, spot: Option<&Spot>) {
+        for (&i, line) in self.lines.borrow().iter() {
+            if spot.is_some_and(|s| s.lines > 0 && s.has_row(i)) { line.row.add_css_class("chosen") } else { line.row.remove_css_class("chosen") }
+        }
     }
 
     /// Scroll to a row and light it up for a while.
@@ -373,9 +408,9 @@ fn label(text: &str, classes: &[&str]) -> gtk::Label {
         .build()
 }
 
-/// What a cell shows, and the classes of its label. The AI marks *italics*;
-/// in a printed translation, a star is that of a footnote.
-fn cell(cell: &Cell, lang: &str, ai: bool, wylie: bool) -> (String, Vec<&'static str>) {
+/// The classes of the label of a cell, and the name before what is of another
+/// hand than the version.
+fn cell(cell: &Cell, lang: &str, wylie: bool) -> (Vec<&'static str>, &'static str) {
     let class = match lang {
         "bo" if wylie => "wylie",
         "bo" => "bo",
@@ -383,11 +418,69 @@ fn cell(cell: &Cell, lang: &str, ai: bool, wylie: bool) -> (String, Vec<&'static
         _ => "en",
     };
     match cell {
-        Cell::Text(t) => (if ai { emphasis(t) } else { escape(t) }.replace("{?}", "<sup>?</sup>"), vec![class]),
-        Cell::Nexus(t) => (format!("<span size=\"70%\" alpha=\"60%\">DharmaNexus  </span>{}", emphasis(t).replace("{?}", "<sup>?</sup>")), vec![class]),
-        Cell::Tibetan { wylie: w, unicode } => (escape(if wylie { w } else { unicode }), vec![class]),
-        Cell::Above => ("↑".into(), vec!["unaligned"]),
-        Cell::Unaligned => ("not aligned".into(), vec!["unaligned"]),
+        Cell::Above | Cell::Unaligned => (vec!["unaligned"], ""),
+        Cell::Nexus(_) => (vec![class], "DharmaNexus"),
+        _ => (vec![class], ""),
+    }
+}
+
+/// The Sanskrit of a row as it is shown.
+fn sanskrit(text: &str, devanagari: bool) -> String {
+    script::bound(&if devanagari { script::devanagari(text) } else { script::roman(text) })
+}
+
+/// A quotation of the text or of a version, for a note.
+pub fn quoted(ui: &Ui, page: &Page, side: &str, quote: &str) -> gtk::Label {
+    let devanagari = ui.settings.borrow().in_devanagari;
+    if side.is_empty() {
+        return label(&sanskrit(quote, devanagari), &[if devanagari { "devanagari" } else { "sanskrit" }, "strong"]);
+    }
+    let lang = page.versions.iter().find(|v| v.name == side).map_or("en", |v| &v.lang);
+    label(quote, &[cell(&Cell::Text(String::new()), lang, false).0[0], "strong"])
+}
+
+/// The words of `text` that `chosen` touches, by their numbers.
+fn touched(text: &str, chosen: &Range<usize>) -> Option<Range<usize>> {
+    let mut hit = markup::word_ranges(text).into_iter().enumerate().filter(|(_, w)| w.start < chosen.end && chosen.start < w.end).map(|w| w.0);
+    let first = hit.next()?;
+    Some(first..hit.last().unwrap_or(first) + 1)
+}
+
+/// From characters of one form of a text to those of another that has the
+/// same words.
+fn across(from: &str, to: &str, chosen: &Range<usize>) -> Option<Range<usize>> {
+    let words = touched(from, chosen)?;
+    let there = markup::word_ranges(to);
+    Some(there.get(words.start)?.start..there.get(words.end - 1)?.end)
+}
+
+/// The characters of the text of a row that are at these on the screen.
+fn in_text(ui: &Ui, shown: &gtk::Label, row: usize, side: &str, chosen: Range<usize>) -> Option<Range<usize>> {
+    let page = ui.page.borrow().clone()?;
+    let text = notes::text(&page, row, side);
+    let shown = shown.text();
+    if side.is_empty() {
+        // A word, whatever of it was chosen
+        let point = if chosen.is_empty() { chosen.start..chosen.start + 1 } else { chosen };
+        return across(&shown, &text, &point);
+    }
+    if !shown.ends_with(&text) || text.is_empty() {
+        return None;
+    }
+    // Its name may stand before it
+    let before = shown.chars().count() - text.chars().count();
+    Some(chosen.start.checked_sub(before).unwrap_or(0)..chosen.end.saturating_sub(before))
+}
+
+/// What is selected in the label of a row, to underline.
+pub fn chosen(ui: &Ui, shown: &gtk::Label, row: usize, side: &str) -> Option<Spot> {
+    let (a, b) = shown.selection_bounds().filter(|(a, b)| a != b)?;
+    let page = ui.page.borrow().clone()?;
+    match in_text(ui, shown, row, side, a.min(b) as usize..a.max(b) as usize) {
+        Some(words) => notes::words(&page, row, side, words),
+        // Tibetan in Wylie's letters: the row
+        None if !notes::text(&page, row, side).is_empty() => Some(Spot::lines(row, row)),
+        None => None,
     }
 }
 
@@ -437,6 +530,7 @@ fn fill(ui: &Rc<Ui>, page: &Rc<Page>, at: (usize, i32)) {
     }
     reader.cells.set((cells.len(), top));
     reader.lines.borrow_mut().clear();
+    reader.from.set(None);
     reader.arrange_all();
     let (weak, page) = (Rc::downgrade(ui), page.clone());
     reader.rows.fill(page.rows.len() + 1, at, move |i| match weak.upgrade() {
@@ -454,7 +548,7 @@ fn name(ui: &Rc<Ui>, text: &str, classes: &[&str], on: bool, pieces: fn(&str) ->
         let face = escape(&ui.settings.borrow().title_face);
         // Spacing between the letters would tear the line above them
         let piece = |(piece, sanskrit): (String, bool)| match sanskrit {
-            true => format!("<span face=\"{face}\" style=\"normal\" letter_spacing=\"0\">{}</span>", escape(&piece)),
+            true => format!("<span face=\"{face}\" style=\"normal\" letter_spacing=\"0\">{}</span>", escape(&piece).replace('–', "\u{2060}–\u{2060}")),
             false => escape(&piece),
         };
         shown.set_markup(&pieces(text).into_iter().map(piece).collect::<String>());
@@ -507,6 +601,113 @@ fn heading(ui: &Rc<Ui>, page: &Page) -> gtk::Box {
     all
 }
 
+/// Lay the marks of the edition and those of the reader over a row.
+fn dress(ui: &Ui, page: &Page, i: usize, line: &Line) {
+    let palette = ui.settings.borrow().palette.clone();
+    let dark = adw::StyleManager::default().is_dark();
+    let (second, accent) = (theme::mark(&palette, dark), theme::accent(&palette, dark));
+    let here = ui.desk.here.borrow();
+    let spots = || here.iter().filter_map(|(n, p)| if let Place::At(s) = p { Some((n, s)) } else { None });
+    let mut whole = spots().any(|(_, s)| s.lines > 0 && s.has_row(i));
+    for text in &line.texts {
+        let shown = markup::plain(&text.markup);
+        let mut looks: Vec<(Range<usize>, markup::Style)> = Vec::new();
+        let mut marks = Vec::new();
+        for (note, spot) in spots().filter(|(_, s)| s.lines == 0 && s.row == i && s.side == text.side) {
+            let own = notes::text(page, i, &text.side);
+            let range = if text.side.is_empty() { across(&own, &shown, &spot.words) } else { (own == shown).then(|| spot.words.clone()) };
+            let Some(range) = range else {
+                whole = true;
+                continue;
+            };
+            let mut look: markup::Style = vec![("underline", "single".into()), ("underline_color", accent.into())];
+            if !note.body.is_empty() {
+                look.extend([("background", accent.into()), ("background_alpha", "18%".into())]);
+            }
+            looks.push((range.clone(), look));
+            marks.push((range, note.id));
+        }
+        if text.side.is_empty() {
+            let words = markup::word_ranges(&shown);
+            for (n, mark) in &page.rows[i].marks {
+                let look: markup::Style = match mark {
+                    Mark::Added => vec![("foreground", second.into())],
+                    Mark::Varies => vec![("underline", "single".into()), ("underline_color", second.into())],
+                };
+                looks.extend(words.get(*n).map(|w| (w.clone(), look)));
+            }
+            looks.extend(markup::editorial(&shown).into_iter().map(|r| (r, vec![("alpha", "55%".to_string())])));
+        }
+        text.marks.replace(marks);
+        text.looks.replace(looks);
+    }
+    if whole { line.row.add_css_class("noted") } else { line.row.remove_css_class("noted") }
+}
+
+/// Show the reader's underlines as they are now.
+pub fn mark(ui: &Ui, page: &Page) {
+    for (&i, line) in ui.reader.lines.borrow().iter().filter(|(i, _)| **i < page.rows.len()) {
+        dress(ui, page, i, line);
+        ui.reader.arrange(line);
+    }
+}
+
+/// A click on an underline shows its note, unless it starts a selection.
+fn follow(ui: &Rc<Ui>, text: &gtk::Label, row: usize, side: String) {
+    let click = gtk::GestureClick::builder().button(1).propagation_phase(gtk::PropagationPhase::Capture).build();
+    let weak = Rc::downgrade(ui);
+    let clicks = Rc::new(Held::new(0u32));
+    let label = text.downgrade();
+    click.connect_pressed(move |_, count, x, y| {
+        clicks.set(clicks.get().wrapping_add(1));
+        let (Some(ui), Some(text)) = (weak.upgrade(), label.upgrade()) else { return };
+        let (left, top) = text.layout_offsets();
+        let scale = gtk::pango::SCALE;
+        let (inside, byte, _) = text.layout().xy_to_index((x as i32 - left) * scale, (y as i32 - top) * scale);
+        if !inside || count != 1 {
+            return;
+        }
+        let shown = text.text();
+        let at = shown.get(..byte as usize).map_or(0, |t| t.chars().count());
+        let id = ui.reader.lines.borrow().get(&row).and_then(|line| {
+            let of = line.texts.iter().find(|t| t.side == side)?;
+            // Past the names before it
+            let at = at.checked_sub(shown.chars().count() - markup::plain(&of.markup).chars().count())?;
+            of.marks.borrow().iter().filter(|(r, _)| r.contains(&at)).min_by_key(|(r, _)| r.len()).map(|m| m.1)
+        });
+        let Some(id) = id else { return };
+        let (weak, label, clicks, now) = (weak.clone(), label.clone(), clicks.clone(), clicks.get());
+        // The pane that opens moves the text: not before a second click
+        glib::timeout_add_local_once(Duration::from_millis(350), move || {
+            if let (Some(ui), Some(text)) = (weak.upgrade(), label.upgrade())
+                && clicks.get() == now
+                && text.selection_bounds().is_none_or(|(a, b)| a == b)
+            {
+                super::annotate::open(&ui, id);
+            }
+        });
+    });
+    text.add_controller(click);
+}
+
+/// A click on a number chooses its row; with Shift, all from the last one.
+fn choose_by(ui: &Rc<Ui>, number: &gtk::Label, row: usize) {
+    let click = gtk::GestureClick::new();
+    let weak = Rc::downgrade(ui);
+    let label = number.downgrade();
+    click.connect_released(move |click, _, _, _| {
+        let (Some(ui), Some(number)) = (weak.upgrade(), label.upgrade()) else { return };
+        let shift = click.current_event_state().contains(gtk::gdk::ModifierType::SHIFT_MASK);
+        let from = ui.reader.from.get().filter(|_| shift).unwrap_or(row);
+        ui.reader.from.set(Some(from));
+        let spot = Spot::lines(from, row);
+        let at = gtk::gdk::Rectangle::new(0, 0, number.width(), number.height());
+        super::annotate::offer(&ui, &number, at, spot.clone());
+        ui.reader.choose(Some(&spot));
+    });
+    number.add_controller(click);
+}
+
 /// Row `i` of the page, with these versions.
 fn row(ui: &Rc<Ui>, page: &Rc<Page>, i: usize, order: &[Option<usize>]) -> gtk::Box {
     let (devanagari, wylie) = (ui.settings.borrow().in_devanagari, ui.settings.borrow().in_wylie);
@@ -518,26 +719,33 @@ fn row(ui: &Rc<Ui>, page: &Rc<Page>, i: usize, order: &[Option<usize>]) -> gtk::
         .ellipsize(gtk::pango::EllipsizeMode::Start)
         .max_width_chars(8)
         .build();
+    number.set_tooltip_text(Some("Choose the row; with Shift, several"));
+    number.set_cursor_from_name(Some("pointer"));
+    choose_by(ui, &number, i);
     row.append(&number);
     let sides = Sides::new(true);
     row.set_layout_manager(Some(sides.clone()));
-    let mut cells = Vec::new();
+    let mut texts = Vec::new();
     for v in order {
         let Some(v) = *v else {
             let text = &page.rows[i].text;
-            let source = label(
-                &triveni::script::bound(&if devanagari { triveni::script::devanagari(text) } else { triveni::script::roman(text) }),
-                &[if devanagari { "devanagari" } else { "sanskrit" }, "strong"],
-            );
+            let shown = sanskrit(text, devanagari);
+            let source = label("", &[if devanagari { "devanagari" } else { "sanskrit" }, "strong"]);
             source.set_selectable(true);
-            super::dictionary::watch(ui, &source, super::dictionary::Words::Row(page.clone(), i));
+            let readings = page.readings(i);
+            if !readings.is_empty() {
+                source.set_tooltip_text(Some(&readings.join("\n")));
+            }
+            super::dictionary::watch(ui, &source, super::dictionary::Words::Row(page.clone(), i), Some((i, String::new())));
+            follow(ui, &source, i, String::new());
             row.append(&source);
+            texts.push(Shown { label: source, side: String::new(), by: "", markup: escape(&shown), marks: RefCell::default(), looks: RefCell::default() });
             continue;
         };
         let version = &page.versions[v];
-        let (markup, classes) = cell(&page.cells[v][i], &version.lang, version.kind.is_ai(), wylie);
+        let (classes, by) = cell(&page.cells[v][i], &version.lang, wylie);
+        let markup = markup::cell(&page.cells[v][i], version.kind.is_ai(), wylie);
         let text = label("", &classes);
-        text.set_markup(&markup);
         text.set_selectable(true);
         match page.cells[v][i] {
             Cell::Unaligned => text.set_tooltip_text(Some("The program found nothing to match here; the version may still have it")),
@@ -545,10 +753,13 @@ fn row(ui: &Rc<Ui>, page: &Rc<Page>, i: usize, order: &[Option<usize>]) -> gtk::
             Cell::Above => text.set_tooltip_text(Some("Part of the passage above")),
             _ => {}
         }
+        super::dictionary::watch(ui, &text, super::dictionary::Words::No, Some((i, version.name.clone())));
+        follow(ui, &text, i, version.name.clone());
         row.append(&text);
-        cells.push((text, markup, version.name.clone()));
+        texts.push(Shown { label: text, side: version.name.clone(), by, markup, marks: RefCell::default(), looks: RefCell::default() });
     }
-    let line = Line { row: row.clone(), sides, cells };
+    let line = Line { row: row.clone(), sides, texts };
+    dress(ui, page, i, &line);
     ui.reader.arrange(&line);
     ui.reader.lines.borrow_mut().insert(i, line);
     row
@@ -567,14 +778,25 @@ mod tests {
     }
 
     #[test]
+    fn a_choice_goes_from_one_script_to_the_other() {
+        let text = "tat kasya hetoḥ? // 3 //";
+        let shown = sanskrit(text, true);
+        let at = shown.chars().position(|c| c == 'य').unwrap();
+        assert_eq!(across(&shown, text, &(at..at + 1)), Some(4..9));
+        let back = across(text, &shown, &(4..9)).unwrap();
+        assert_eq!(shown.chars().skip(back.start).take(back.len()).collect::<String>(), "कस्य");
+        assert_eq!(across(&shown, text, &(3..3)), None);
+    }
+
+    #[test]
     fn a_gap_is_not_called_an_omission() {
-        assert_eq!(cell(&Cell::Unaligned, "zh", false, false).0, "not aligned");
-        assert_eq!(cell(&Cell::Text("a < b {?}".into()), "en", true, false).0, "a &lt; b <sup>?</sup>");
+        assert_eq!(markup::cell(&Cell::Unaligned, false, false), "not aligned");
+        assert_eq!(markup::cell(&Cell::Text("a < b {?}".into()), true, false), "a &lt; b <sup>?</sup>");
         let starred = Cell::Text("a (*caitya*) & a nun".into());
-        assert_eq!(cell(&starred, "en", true, false).0, "a (<i>caitya</i>) &amp; a nun");
-        assert_eq!(cell(&starred, "en", false, false).0, "a (*caitya*) &amp; a nun");
+        assert_eq!(markup::cell(&starred, true, false), "a (<i>caitya</i>) &amp; a nun");
+        assert_eq!(markup::cell(&starred, false, false), "a (*caitya*) &amp; a nun");
         let both = Cell::Tibetan { wylie: "sangs rgyas".into(), unicode: "སངས་རྒྱས".into() };
-        assert_eq!(cell(&both, "bo", false, true), ("sangs rgyas".into(), vec!["wylie"]));
-        assert_eq!(cell(&both, "bo", false, false).1, ["bo"]);
+        assert_eq!((markup::cell(&both, false, true).as_str(), cell(&both, "bo", true).0), ("sangs rgyas", vec!["wylie"]));
+        assert_eq!(cell(&both, "bo", false).0, ["bo"]);
     }
 }

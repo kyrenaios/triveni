@@ -39,6 +39,7 @@ def clean(text):
     """The text without the page numbers and signs of the e-text."""
     text = re.sub(r"\s*\((?:\w+,\s*)?Vaidya\s*\d+\)", "", text)
     text = re.sub(r"\bVkn\s*[\x15§]\s*\d+\.\d+\s*", "", text)
+    text = re.sub(r"\bASP_\d+:\s*", "", text)
     text = re.sub(r"[\x00-\x1f]", " ", text).replace("#", " ")
     return re.sub(r"\s+", " ", text).strip()
 

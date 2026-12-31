@@ -27,6 +27,7 @@ import unicodedata
 import zlib
 
 import chinese
+import readings
 import shelves
 from translate import END, rows_of
 
@@ -300,11 +301,14 @@ def build(job):
     except (OSError, ValueError) as e:
         return name, None, f"{type(e).__name__}: {e}"
     segments = [s for s in segments if s.get("original")]
+    if name in readings.TEXTS:
+        segments = readings.clean(segments)
     matches = []
     for file in sorted((cache / "matches").glob(f"{name}.*.pickle")):
         with open(file, "rb") as f:
             matches += pickle.load(f)
     rows, verse = layout(segments, matches)
+    readings.lines(rows) if name in readings.TEXTS else None
     if not rows:
         return name, None, "no rows"
     of_segment = {segments[i]["segmentnr"]: n for n, r in enumerate(rows) for i in r["segs"]}
@@ -339,6 +343,11 @@ def build(job):
             body = [c and [c, tibetan(c)] for c in body]
         versions.append((lang, text, "", body, {"kind": "edition"}))
 
+    def other(row):
+        """What another edition reads, if there is anything."""
+        found = [pair for i in row["segs"] for pair in segments[i].get("readings", [])]
+        return [readings.brief(found)] if found else []
+
     fixed = {}
     for c in corrections:
         fixed.setdefault(c["seg"], []).append(c)
@@ -346,7 +355,7 @@ def build(job):
     pages_out = []
     for start, end, label in pages:
         part = rows[start:end]
-        shown = [[r["ref"], "\n".join(r["lines"]), segments[r["segs"][0]]["segmentnr"].partition(":")[2]] for r in part]
+        shown = [[r["ref"], "\n".join(r["lines"]), segments[r["segs"][0]]["segmentnr"].partition(":")[2], *other(r)] for r in part]
         words = []
         for r in part:
             row = []
@@ -477,6 +486,8 @@ def main():
             work, entry = order[name]
             about = describe(entry)
             about["scan"] = text["scan"]
+            if name in readings.TEXTS:
+                about["other"] = readings.TEXTS[name]
             db.execute(
                 "INSERT INTO works VALUES (?,?,?,?,?,?,?,?,?,?)",
                 (work, name, *shelves.place(name, about["title"]), about["author"], about["title"], text["rows"], text["verse"], 1, json.dumps(about, ensure_ascii=False)),

@@ -110,6 +110,27 @@ pub struct Row {
     /// The lines, in Roman letters.
     pub text: String,
     pub words: Vec<Word>,
+    /// The words of the text that another edition has for itself, or reads
+    /// otherwise, by their numbers.
+    pub marks: Vec<(usize, Mark)>,
+    /// What this text reads, and what the other edition has for it.
+    pub readings: Vec<(String, String)>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Mark {
+    Added,
+    Varies,
+}
+
+/// The signs of tools/readings.py before a word.
+const SIGNS: [(char, Mark); 2] = [('\u{e000}', Mark::Added), ('\u{e001}', Mark::Varies)];
+
+/// The text without the signs, and the words that had them.
+fn unmarked(text: &str) -> (String, Vec<(usize, Mark)>) {
+    let sign = |w: &str| SIGNS.iter().find(|s| w.starts_with(s.0)).map(|s| s.1);
+    let marks = text.split_whitespace().enumerate().filter_map(|(i, w)| Some((i, sign(w)?))).collect();
+    (text.replace(SIGNS.map(|s| s.0), ""), marks)
 }
 
 #[derive(Debug, Clone)]
@@ -129,6 +150,26 @@ pub struct Page {
 }
 
 impl Page {
+    /// The other edition that is noted beside the text; empty if there is none.
+    pub fn other(&self) -> &str {
+        self.about["other"].as_str().unwrap_or_default()
+    }
+
+    /// What the other edition has at a row, in words.
+    pub fn readings(&self, row: usize) -> Vec<String> {
+        let (row, other) = (&self.rows[row], self.other());
+        let mut out = Vec::new();
+        if row.marks.iter().any(|m| m.1 == Mark::Added) {
+            out.push(format!("Only in {other}'s edition"));
+        }
+        out.extend(row.readings.iter().map(|(mine, theirs)| match (mine.as_str(), theirs.as_str()) {
+            (mine, "") => format!("{other} lacks {mine}"),
+            ("", theirs) => format!("{other} adds {theirs}"),
+            (mine, theirs) => format!("{mine}: {other} reads {theirs}"),
+        }));
+        out
+    }
+
     pub fn find(&self, reference: &str) -> Option<usize> {
         let at = |wanted: &str| self.rows.iter().position(|r| r.reference == wanted.trim());
         // Of a range, both ends must be here
@@ -384,9 +425,13 @@ impl Store {
             let own = text(&r[0]);
             // Verses are cited as the edition numbers them, once each
             let unique = verse && !own.is_empty() && rows.iter().all(|r: &Row| r.reference != own);
+            let (plain, marks) = unmarked(&text(&r[1]));
+            let pairs = r[3].as_array().into_iter().flatten().map(|p| (text(&p[0]), text(&p[1])));
             rows.push(Row {
                 reference: if unique { own } else { (before + i as i64 + 1).to_string() },
-                text: text(&r[1]),
+                text: plain,
+                marks,
+                readings: pairs.collect(),
                 words: words[i]
                     .as_array()
                     .into_iter()
@@ -476,6 +521,16 @@ pub mod tests {
         assert_eq!(page.cells[1], [Cell::Tibetan { wylie: "'di skad".into(), unicode: "འདི་སྐད".into() }, Cell::Unaligned]);
         assert_eq!(page.cells[3], [Cell::Unaligned, Cell::Unaligned]);
         assert!(page.rows[0].words[1].checked && !page.rows[0].words[0].checked);
+    }
+
+    #[test]
+    fn signs_become_marks() {
+        let (text, marks) = unmarked("tataḥ \u{e001}pādapebhyaḥ\n\u{e000}iti //");
+        assert_eq!((text.as_str(), marks), ("tataḥ pādapebhyaḥ\niti //", vec![(1, Mark::Varies), (2, Mark::Added)]));
+        let mut page = small().page("vajra", 0).unwrap().unwrap();
+        page.about["other"] = "Cowell".into();
+        page.rows[0].readings = vec![("a".into(), "b".into()), ("c".into(), String::new())];
+        assert_eq!(page.readings(0), ["a: Cowell reads b", "Cowell lacks c"]);
     }
 
     #[test]
