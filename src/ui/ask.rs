@@ -26,6 +26,9 @@ pub struct Ask {
     send: gtk::Button,
     mode: gtk::DropDown,
     model: gtk::DropDown,
+    /// The pies of the 5-hour and the weekly limit, and what is used of each.
+    usage: gtk::Box,
+    pies: [Pie; 2],
     /// All the models there are, and those in the drop-down.
     known: RefCell<Vec<Model>>,
     offered: RefCell<Vec<Model>>,
@@ -132,7 +135,14 @@ impl Ask {
             .margin_top(6)
             .margin_bottom(12)
             .build();
-        composer.append(&field);
+        let usage = gtk::Box::builder().spacing(4).valign(gtk::Align::Start).margin_top(6).margin_end(4).visible(false).build();
+        let pies = [(); 2].map(|_| pie());
+        pies.iter().for_each(|p| usage.append(&p.0));
+        field.set_hexpand(true);
+        let above = gtk::Box::new(gtk::Orientation::Horizontal, 4);
+        above.append(&field);
+        above.append(&usage);
+        composer.append(&above);
         composer.append(&bar);
         let page = gtk::Box::new(gtk::Orientation::Vertical, 0);
         page.append(&scroll);
@@ -156,6 +166,8 @@ impl Ask {
             send,
             mode,
             model: models,
+            usage,
+            pies,
             known: RefCell::new(ai::known_models()),
             offered: RefCell::default(),
             filling: Cell::new(false),
@@ -233,10 +245,18 @@ pub fn connect(ui: &Rc<Ui>) {
         if let Some(id) = chosen {
             ui.settings.borrow_mut().model = id;
             ui.settings.borrow().save();
+            show_usage(&ui);
         }
     });
     super::annotate::on_click(&ui.ask.again, ui, clear);
     offer_models(ui);
+    show_usage(ui);
+    let weak = Rc::downgrade(ui);
+    glib::timeout_add_seconds_local(300, move || {
+        let Some(ui) = weak.upgrade() else { return glib::ControlFlow::Break };
+        show_usage(&ui);
+        glib::ControlFlow::Continue
+    });
     // Those of now, once agy has said
     let weak = Rc::downgrade(ui);
     glib::spawn_future_local(async move {
@@ -249,6 +269,76 @@ pub fn connect(ui: &Rc<Ui>) {
             (_, Ok(Err(e))) => eprintln!("triveni: {e}"),
             _ => {}
         }
+    });
+}
+
+type Pie = (gtk::DrawingArea, Rc<Cell<Option<f64>>>);
+
+/// A circle filled as far as a limit is used.
+fn pie() -> Pie {
+    let used = Rc::new(Cell::new(None::<f64>));
+    let area = gtk::DrawingArea::builder().content_width(16).content_height(16).css_classes(["pie"]).build();
+    let of = used.clone();
+    area.set_draw_func(move |area, cr, w, h| {
+        let c = area.color();
+        let (x, y, r) = (w as f64 / 2.0, h as f64 / 2.0, w.min(h) as f64 / 2.0 - 1.0);
+        let tint = |alpha: f64| cr.set_source_rgba(c.red() as f64, c.green() as f64, c.blue() as f64, c.alpha() as f64 * alpha);
+        let turn = std::f64::consts::TAU;
+        tint(0.22);
+        cr.arc(x, y, r, 0.0, turn);
+        let _ = cr.fill();
+        tint(1.0);
+        if let Some(used) = of.get().filter(|&u| u > 0.0) {
+            cr.move_to(x, y);
+            cr.arc(x, y, r, -turn / 4.0, turn * (used - 0.25));
+            let _ = cr.fill();
+        }
+        cr.set_line_width(1.0);
+        cr.arc(x, y, r, 0.0, turn);
+        let _ = cr.stroke();
+    });
+    (area, used)
+}
+
+/// Read the limits of the chosen model, and show them.
+pub fn show_usage(ui: &Rc<Ui>) {
+    let a = &ui.ask;
+    let on = ui.settings.borrow().usage;
+    let Some(model) = a.offered.borrow().get(a.model.selected() as usize).cloned().filter(|_| on) else {
+        a.usage.set_visible(false);
+        return;
+    };
+    let weak = Rc::downgrade(ui);
+    glib::spawn_future_local(async move {
+        let id = model.id.clone();
+        let read = gio::spawn_blocking(move || ai::usage(&id)).await;
+        let Some(ui) = weak.upgrade() else { return };
+        let a = &ui.ask;
+        // Another may have been chosen meanwhile
+        if !ui.settings.borrow().usage || a.offered.borrow().get(a.model.selected() as usize).is_none_or(|m| m.id != model.id) {
+            return;
+        }
+        let limits = match read {
+            Ok(Ok(limits)) => limits,
+            Ok(Err(e)) => {
+                eprintln!("triveni: {e}");
+                a.usage.set_visible(false);
+                return;
+            }
+            Err(_) => return,
+        };
+        for (((area, used), limit), name) in a.pies.iter().zip(limits).zip(["5 hours", "Week"]) {
+            area.set_visible(limit.is_some());
+            let Some(limit) = limit else { continue };
+            used.set(Some(limit.used));
+            if limit.used >= 0.85 { area.add_css_class("low") } else { area.remove_css_class("low") }
+            let local = glib::DateTime::from_iso8601(&limit.resets, None).and_then(|t| t.to_local()).and_then(|t| t.format("%a %e %b, %H:%M"));
+            let resets = local.map_or(limit.resets.clone(), |t| t.to_string());
+            let resets = if resets.is_empty() { resets } else { format!("\nStarts anew: {resets}") };
+            area.set_tooltip_text(Some(&format!("{name}: {:.0}% used{resets}\n{}", limit.used * 100.0, model.name)));
+            area.queue_draw();
+        }
+        a.usage.set_visible(true);
     });
 }
 
@@ -433,6 +523,7 @@ fn ask(ui: &Rc<Ui>, question: String, spot: Option<Spot>) {
             return;
         }
         a.asking.replace(None);
+        show_usage(&ui);
         a.send.set_icon_name("go-up-symbolic");
         a.talk.remove(&thinking);
         match result {

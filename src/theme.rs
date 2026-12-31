@@ -150,6 +150,8 @@ row .star.on, row:hover .star.on { opacity: 1; color: var(--accent-color); }
 .grip:hover, .grip.dragging { background: linear-gradient(to right, transparent 4px, var(--accent-bg-color) 4px, var(--accent-bg-color) 6px, transparent 6px); }
 .row { border-radius: 8px; transition: background 150ms; }
 .filter { font-size: 0.85em; }
+.pie { color: var(--accent-bg-color); }
+.pie.low { color: var(--error-color); }
 .filter toggle { padding-left: 6px; padding-right: 6px; }
 .names { padding: 4px 0; }
 .names .version-name { font-weight: bold; }

@@ -91,6 +91,43 @@ def numbers(text):
     return out
 
 
+def restored(done, matches, rows, of_segment, ids):
+    """Put back, beside what it stood next to, each clause that came to no row:
+    a part of a version must not be missing without a sign."""
+    bare = lambda t: re.sub(r"\W", "", t)
+    for text in sorted({d["text"] for d in done}):
+        units = [(m[0], m[3]) for m in matches if m[1] == text]
+        old = library.cells(units, rows, of_segment, "")
+        new = list(old)
+        for d in done:
+            if d["text"] == text:
+                new[of_segment[d["segs"][0]]] = d["zh"]
+        changed = {}
+        for n, cell in enumerate(old):
+            parts = clauses(cell or "")
+            for k, part in enumerate(parts):
+                if not bare(part) or bare("".join(c or "" for c in new)).count(bare(part)) >= bare("".join(c or "" for c in old)).count(bare(part)):
+                    continue
+                near = sorted(range(len(new)), key=lambda i: abs(i - n))[:60]
+                before = next((i for i in near if k and parts[k - 1] in (new[i] or "")), None)
+                after = next((i for i in near if k + 1 < len(parts) and parts[k + 1] in (new[i] or "")), None)
+                if before is not None:
+                    at = before
+                    new[at] = new[at].replace(parts[k - 1], parts[k - 1] + part, 1)
+                elif after is not None:
+                    at = after
+                    new[at] = new[at].replace(parts[k + 1], part + parts[k + 1], 1)
+                else:
+                    at = n
+                    new[at] = (new[at] or "") + part
+                changed[at] = changed.get(at, 0) + 1
+        done = [d for d in done if d["text"] != text or of_segment[d["segs"][0]] not in changed]
+        done += [{"text": text, "segs": ids[n], "zh": new[n]} for n in sorted(changed)]
+        if changed:
+            print(text, sum(changed.values()), "clauses put back", flush=True)
+    return done
+
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("name")
@@ -189,6 +226,8 @@ def main():
             done += found
             write(out, done)
             print(len(found), "rows,", sum(not f["zh"] for f in found), "without Chinese", flush=True)
+    done = restored(done, matches, rows, of_segment, ids)
+    write(out, done)
     shared = collections.Counter((d["text"], d["zh"]) for d in done if d["zh"])
     print("failed:", failed, "; the same Chinese at more than 3 rows:", sum(n > 3 for n in shared.values()), flush=True)
     sys.exit(1 if failed else 0)

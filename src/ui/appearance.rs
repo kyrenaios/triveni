@@ -259,6 +259,19 @@ pub fn show(ui: &Rc<Ui>) {
         }
     });
     ai.add(&orchestrators);
+    let usage = adw::SwitchRow::builder()
+        .title("Show usage beside the question")
+        .subtitle("What is used of the 5-hour and the weekly limit of the chosen model")
+        .active(s.usage)
+        .build();
+    let weak = Rc::downgrade(ui);
+    usage.connect_active_notify(move |row| {
+        if let Some(ui) = weak.upgrade() {
+            ui.change(|s| s.usage = row.is_active());
+            super::ask::show_usage(&ui);
+        }
+    });
+    ai.add(&usage);
     page.add(&ai);
 
     let bars = adw::ToolbarView::new();

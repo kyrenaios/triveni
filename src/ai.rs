@@ -77,6 +77,58 @@ pub fn fetch_models() -> Result<Vec<Model>, String> {
     Ok(with_claude(models))
 }
 
+/// How much of a limit is used, from 0 to 1, and when it starts anew.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Usage {
+    pub used: f64,
+    pub resets: String,
+}
+
+/// What is used of the 5-hour and the weekly limit that a model counts for.
+/// Neither program asks a model for this.
+pub fn usage(model: &str) -> Result<[Option<Usage>; 2], String> {
+    let claude = CLAUDE.iter().any(|m| m.0 == model);
+    let mut command = Command::new(if claude { "claude" } else { "agy" });
+    command.current_dir(std::env::temp_dir());
+    if claude {
+        command.args(["-p", "/usage", "--no-session-persistence", "--strict-mcp-config", "--setting-sources", ""]);
+    } else {
+        command.args(["usage", "--json"]);
+    }
+    let (_, out, err) = run(command, None, &Arc::default())?;
+    let found = if claude { claude_usage(&out, model) } else { agy_usage(&out, model) };
+    if found == [None, None] { Err(format!("no usage for {model}: {}", err.trim())) } else { Ok(found) }
+}
+
+fn agy_usage(out: &str, model: &str) -> [Option<Usage>; 2] {
+    let v: serde_json::Value = serde_json::from_str(out).unwrap_or_default();
+    let gemini = |name: &str| name.to_lowercase().starts_with("gemini");
+    let groups = v["command"]["data"]["groups"].as_array();
+    let group = groups.into_iter().flatten().find(|g| gemini(g["name"].as_str().unwrap_or_default()) == gemini(model));
+    ["5h", "weekly"].map(|window| {
+        let bucket = group?["buckets"].as_array()?.iter().find(|b| b["window"] == window)?;
+        let used = 1.0 - bucket["remaining_fraction"].as_f64()?;
+        Some(Usage { used: used.clamp(0.0, 1.0), resets: bucket["reset_time"].as_str().unwrap_or_default().into() })
+    })
+}
+
+fn claude_usage(out: &str, model: &str) -> [Option<Usage>; 2] {
+    let read = |line: &str| {
+        let (_, rest) = line.split_once(": ")?;
+        let used: f64 = rest.split_once('%')?.0.trim().parse().ok()?;
+        let resets = rest.split_once("resets ").map_or("", |r| r.1).trim().to_string();
+        Some(Usage { used: (used / 100.0).clamp(0.0, 1.0), resets })
+    };
+    let most = |wanted: &dyn Fn(&str) -> bool| {
+        out.lines().filter(|l| wanted(&l.to_lowercase())).filter_map(read).max_by(|a, b| a.used.total_cmp(&b.used))
+    };
+    // A model may have a weekly limit of its own beside that of all
+    [
+        most(&|l| l.starts_with("current session")),
+        most(&|l| l.starts_with("current week") && (l.contains("all models") || l.contains(model) || !l.contains('('))),
+    ]
+}
+
 pub const MODES: &[(&str, &str)] = &[
     ("Q&A", "Answer concisely, in a short paragraph or two."),
     ("Study", "Explain for a student: accessible, with the background needed, quoting key words of the original with a translation."),
@@ -255,5 +307,18 @@ mod tests {
     fn a_missing_program_says_so() {
         let e = run(Command::new("triveni-none"), None, &Arc::default()).unwrap_err();
         assert!(e.contains("cannot run triveni-none"));
+    }
+
+    #[test]
+    fn usage_is_of_the_group_of_the_model() {
+        let out = r#"{"command":{"data":{"groups":[
+            {"name":"Gemini Models","buckets":[{"window":"weekly","remaining_fraction":0.9,"reset_time":"W"},{"window":"5h","remaining_fraction":0.25,"reset_time":"H"}]},
+            {"name":"Claude and GPT models","buckets":[{"window":"weekly","remaining_fraction":1.0}]}]}}}"#;
+        assert_eq!(agy_usage(out, "gemini-4-neon-low")[0], Some(Usage { used: 0.75, resets: "H".into() }));
+        assert_eq!(agy_usage(out, "claude-opus-5-5-low"), [None, Some(Usage { used: 0.0, resets: String::new() })]);
+        assert_eq!(agy_usage("no", "gemini"), [None, None]);
+        let out = "Current session: 75% used · 3h of 5h · resets Dec 31, 3:10pm (X)\nCurrent week (all models): 40% used · resets Jan 1\nCurrent week (Opus): 60% used · resets Jan 1\n  84%  Start: 99% fresh";
+        assert_eq!(claude_usage(out, "opus"), [Some(Usage { used: 0.75, resets: "Dec 31, 3:10pm (X)".into() }), Some(Usage { used: 0.6, resets: "Jan 1".into() })]);
+        assert_eq!(claude_usage(out, "haiku")[1].as_ref().unwrap().used, 0.4);
     }
 }

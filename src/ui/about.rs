@@ -18,13 +18,17 @@ const CREDITS: &[(&str, &str)] = &[
          many are for study only, not for sale.\n\n\
          The words were split and parsed by a program, for DharmaNexus. They are not always right.\n\n\
          <b>Sandhi added by AI.</b> Where the editions of the Vimalakīrtinirdeśa and the Śatakatraya leave words without sandhi, \
-         AI (Gemini) added it, and nobody has checked it. Point at a row to see what the edition has, or turn it off in the settings, under Text.",
+         AI (Gemini) added it, and nobody has checked it. Point at a row to see what the edition has, or turn it off in the settings, under Text.\n\n\
+         <b>Titles by AI.</b> Most of the Sanskrit for descriptions beside a title, such as “(cantos 1–14)”, is by AI too, and not reviewed.",
     ),
     (
         "Tibetan and Chinese",
         "The Derge canon and the Taishō, aligned with the Sanskrit by a program: MITRA-parallel, Dharmamitra, \
          <a href=\"https://creativecommons.org/licenses/by-nc-sa/4.0/\">CC BY-NC-SA 4.0</a>. \
-         “Not aligned” says that the program found no match, not that a version lacks the passage.",
+         “Not aligned” says that the program found no match, not that a version lacks the passage.\n\n\
+         <b>Chinese placed by AI.</b> Where that had one Chinese paragraph for many rows of the Vimalakīrtinirdeśa and the Vajracchedikā, or none, \
+         AI (Gemini) chose which phrases go with which row. It could not change the words, but nobody has checked where it put them. \
+         A phrase without a row of its own stands beside its neighbour. To quote or compare closely, see a full edition.",
     ),
     (
         "English",

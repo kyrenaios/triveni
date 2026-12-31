@@ -53,6 +53,8 @@ pub struct Settings {
     pub model: String,
     /// Whether to offer the orchestrator models of agy too.
     pub orchestrators: bool,
+    /// Show how much of the limits of the model is used.
+    pub usage: bool,
     /// The names of the favorite categories and works in the library.
     pub favorite_categories: Vec<String>,
     pub favorite_works: Vec<String>,
@@ -107,6 +109,7 @@ impl Default for Settings {
             card_height: 600.0,
             model: "gemini-4-hydrogen-low".into(),
             orchestrators: false,
+            usage: true,
             favorite_categories: Vec::new(),
             favorite_works: Vec::new(),
             recent: Vec::new(),
@@ -165,6 +168,7 @@ impl Settings {
             card_width: number("card_width", d.card_width, CARD_WIDTH.0, CARD_WIDTH.1),
             card_height: number("card_height", d.card_height, CARD_HEIGHT.0, CARD_HEIGHT.1),
             model: text("model", d.model),
+            usage: v["usage"].as_bool().unwrap_or(d.usage),
             orchestrators: v["orchestrators"].as_bool().unwrap_or(d.orchestrators),
             favorite_categories: list("favorite_categories"),
             favorite_works: list("favorite_works"),
@@ -190,7 +194,7 @@ impl Settings {
             "library_width": self.library_width, "companion_width": self.companion_width,
             "column": self.column, "share": self.share,
             "card_width": self.card_width, "card_height": self.card_height,
-            "model": self.model, "orchestrators": self.orchestrators, "last": self.last,
+            "model": self.model, "orchestrators": self.orchestrators, "usage": self.usage, "last": self.last,
             "favorite_categories": self.favorite_categories, "favorite_works": self.favorite_works, "recent": self.recent,
             "versions": self.versions,
         })
