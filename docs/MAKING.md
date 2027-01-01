@@ -52,6 +52,42 @@ shown in place of DharmaNexus's; rows that ours lacks still have DharmaNexus's.
 `tools/headers.py` takes Muktabodha's catalogue cards off its texts, and
 `tools/titles.py` has Gemini put titles with English in them into Sanskrit.
 
+## What editors and typists added
+
+The e-texts mix the works with codes, page numbers, footnotes, readings of
+manuscripts, and headings or whole introductions in English and German.
+`tools/clean.py` takes out what follows a pattern, as `tools/library.py` makes a
+text. For lines that are less plain, `tools/notes.py` asks Gemini whether they belong
+to the work; `tools/notes.py --write` puts what it judged into `translations/clean/`,
+with the sum of each line, so that a line that has changed since is left alone.
+`tools/shorten.py` then has Gemini shorten the English that stood partly for lines
+that are gone: it names the words to take out, and words that are not there are not
+taken. The result is in `translations/english/`. It says only where those words stand,
+for not all of these translations may be passed on. Run in this order: `notes.py`,
+`notes.py --write`, `notes.py --between`, `notes.py --write`, `shorten.py`,
+`shorten.py --write`.
+
+A code in brackets before a verse, as in the Atharvaveda, becomes the number of the
+row. What a commentator cites, `’’ [RV_4,30.1] iti`, stays. From DharmaNexus's English
+`clean.english` takes the codes and what the model said of its task ("The provided text
+ends abruptly").
+
+## A new release of the texts
+
+```
+python3 tools/publish.py LIBRARY.sqlite DICTIONARY.sqlite OUT_DIR texts-3
+```
+
+makes the three files of the release and writes their sizes and sums, and the tag, into
+`data/downloads.json`. Put the files into a GitHub release with that tag **before** the
+commit is pushed. Whoever has the new version of the program then sees "Newer texts are
+out" under Downloads. `tools/get.py update` fetches the new library beside the old one and
+takes over the texts that differ; texts that were downloaded from a source are made anew
+from what is on the disk. When `tools/library.py` or `tools/clean.py` makes the texts
+otherwise than before, raise `BUILDER` in `tools/library.py`.
+
+To try a release before it is out, set `TRIVENI_RELEASE` to an address that has its files.
+
 ## Words written together
 
 The texts are kept in Roman letters with a space between words, also where sandhi

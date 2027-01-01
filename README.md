@@ -21,12 +21,13 @@ classics.
 
 ## What to trust
 
-**Most of the English is by AI, and nobody has reviewed it.** So are the analysis
-of the words, which sometimes loses a "not", and some of the finer work on the
-text: sandhi where an edition has none, the place of the Chinese in two sūtras,
-and Sanskrit for the English in titles. The help (F1) lists all of it, and the
-pane at the side says it for each text. Translations with the name of a person
-are by that person; a program matched them to the rows.
+**Most of the English is by AI, and nobody has reviewed it.** So are the analysis of
+the words, which sometimes loses a "not", and some of the finer work on the text:
+which lines are an editor's notes and were taken out, sandhi where an edition has
+none, the place of the Chinese in two sūtras, and Sanskrit for the English in titles.
+The help (F1) lists all of it, and the pane at the side says it for each text.
+Translations with the name of a person are by that person; a program matched them to
+the rows.
 
 ## Install
 
@@ -52,9 +53,12 @@ texts that may be passed on.
 
 The others are under **Downloads** (Ctrl+Shift+T), by their sources: your computer
 fetches them from [DharmaNexus](https://github.com/dharmamitra/dharmanexus-sanskrit)
-and makes them ready with the same program and the same corrections as ours. When a
-new version of Triveṇī corrects some of them, "Correct" puts that in without
-fetching them again.
+and makes them ready with the same program and the same corrections as ours.
+
+When a new version of Triveṇī has corrected texts, the download button below the
+library lights up, and **Update** on that page fetches the new library. What you
+downloaded, your notes and our translations stay. Texts from the other sources have
+"Correct", which puts our corrections in without fetching them again.
 
 The same page has our own translations, to import and export.
 
@@ -103,6 +107,13 @@ and under the same terms**. [data/sources.tsv](data/sources.tsv) has the terms o
 text, and [tools/cleared.py](tools/cleared.py) how they were found out. Our own
 translations and corrections in `translations/` are by AI; as far as there are any
 rights in them, they are [CC0](https://creativecommons.org/publicdomain/zero/1.0/).
+
+**"Public domain" here means in the United States.** Editions and translations of 1930
+and before are counted as free because the law there does so. Many countries, those of
+the European Union among them, count 70 years from the death of the author, editor or
+translator instead, so a book of the 1920s may still be protected there. That AI
+translations have no copyright also rests on rulings in the United States. If you are
+elsewhere, check the edition, which the pane at the side names, before you pass a text on.
 
 Sources: DharmaNexus and MITRA-parallel (Dharmamitra), GRETIL, Sanskrit Wikisource,
 Muktabodha, SARIT, the University of Texas at Austin, the University of Hamburg, the

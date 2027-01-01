@@ -2,11 +2,12 @@
  "nexus": "3a09c2fdcf3895ed8f7aa938c7b8599e40614016",
  "mitrasamgraha": "a792673ced11e4cf73a6cccfdedae6b09c3f4e09",
  "release": {
-  "at": "https://github.com/kyrenaios/triveni/releases/download/texts-1/",
+  "tag": "texts-2",
+  "at": "https://github.com/kyrenaios/triveni/releases/download/texts-2/",
   "files": {
    "library.sqlite": {
-    "size": 1087496192,
-    "sha256": "e45fdd3f1f05191028dcf0a7c54da3b3950cde09520763285d9e69f8612f39bc"
+    "size": 1083297792,
+    "sha256": "c7a21939b4c6812837aac158d9f0e794415c5f4e76049f16d507f33bc34ed9b9"
    },
    "dictionary.sqlite": {
     "size": 35860480,
@@ -14,7 +15,7 @@
    },
    "parallels.zip": {
     "size": 12801699,
-    "sha256": "b7ea44c9a5e9f24d1f1a0e3463408e29b86b259079654f6472c331b82db246b5"
+    "sha256": "4695a4dfe1f5bbfc6381acdce5df23d2ab05defb1390fe77e6ffe21ee41e47fa"
    }
   }
  },

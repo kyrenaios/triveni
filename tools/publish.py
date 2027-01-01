@@ -60,6 +60,7 @@ def main():
         about["terms"] = terms[name][2] if name in terms else "public domain: M. N. Dutt’s edition of 1891–1894"
         db.execute("UPDATE works SET about = ? WHERE id = ?", (json.dumps(about, ensure_ascii=False), work))
         db.execute("INSERT OR REPLACE INTO made VALUES (?,?)", (name, library.fixes(name)))
+    db.execute("INSERT OR REPLACE INTO meta VALUES ('release', ?)", (a.tag,))
     db.commit()
     left = {f for f, in db.execute("SELECT file FROM works")}
     assert left <= free, "a text that may not be passed on"
@@ -92,7 +93,7 @@ def main():
             files[name] = {"size": os.fstat(f.fileno()).st_size, "sha256": hashlib.file_digest(f, "sha256").hexdigest()}
     commit = (a.cache / "nexus/COMMIT").read_text().strip()
     human = (a.cache / "mitra/MITRASAMGRAHA_COMMIT").read_text().strip()
-    known = {"nexus": commit, "mitrasamgraha": human, "release": {"at": f"{RELEASES}/{a.tag}/", "files": files}, "newer": newer, "printed": printed}
+    known = {"nexus": commit, "mitrasamgraha": human, "release": {"tag": a.tag, "at": f"{RELEASES}/{a.tag}/", "files": files}, "newer": newer, "printed": printed}
     (HERE.parent / "data/downloads.json").write_text(json.dumps(known, indent=1, ensure_ascii=False) + "\n")
     print(len(left), "texts;", {n: f"{f['size'] / 1e6:.0f} MB" for n, f in files.items()})
 

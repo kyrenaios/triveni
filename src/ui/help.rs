@@ -40,7 +40,8 @@ const PAGES: &[Page] = &[
             (
                 "More texts",
                 "The button below the library, or <b>Ctrl+Shift+T</b>, has the texts that you can download from their sources, \
-                 and the translations of ours to import and export.",
+                 and the translations of ours to import and export. It lights up when newer texts are out: Update fetches them, \
+                 and what you downloaded and wrote stays.",
             ),
         ],
     ),
@@ -64,6 +65,12 @@ const PAGES: &[Page] = &[
                 "The analysis of words",
                 "A program split and parsed the words, for DharmaNexus. The worst mistakes lose a “not”, so the word card points out where one may hide. \
                  For the Vajracchedikā and the Vimalakīrtinirdeśa AI (Gemini) went over the analysis twice; the words it corrected have a ✓.",
+            ),
+            (
+                "What was taken out",
+                "The e-texts have more in them than the works: codes, page numbers, footnotes, readings of manuscripts, headings and whole introductions \
+                 in English or German. A program took out what follows a pattern, and AI (Gemini) judged the lines that were less plain. \
+                 It may have left something, or, more rarely, taken a line of the work. “…” stands for syllables that the edition marks as lost.",
             ),
             (
                 "Sandhi",
@@ -109,6 +116,13 @@ const PAGES: &[Page] = &[
                  • The Prakrit Digital Text Project, edited by Andrew Ollett: CC BY-SA 4.0\n\
                  • Books of 1930 and before, in the public domain in the United States; elsewhere the law may differ\n\n\
                  They were changed here: cut into rows, cleaned of signs and catalogue cards, and corrected as the pages before this say.",
+            ),
+            (
+                "The public domain here is that of the United States",
+                "Editions and translations of 1930 and before are counted as free because United States law does so. Many countries, those of the \
+                 European Union among them, count 70 years from the death of the author, editor or translator instead: a book of the 1920s may still be \
+                 protected there. That our AI translations and corrections are free to use rests on rulings in the United States too. \
+                 If you are elsewhere, look at the edition in the text pane before you pass a text on.",
             ),
             (
                 "Texts that you download",

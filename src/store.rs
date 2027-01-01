@@ -393,6 +393,11 @@ impl Store {
         self.ours.remove(file)
     }
 
+    /// The release that the texts are of. The first had not its name in it.
+    pub fn release(&self) -> String {
+        self.db.query_row("SELECT value FROM meta WHERE key = 'release'", [], |r| r.get(0)).unwrap_or_else(|_| "texts-1".into())
+    }
+
     pub fn shelves(&self) -> rusqlite::Result<Vec<String>> {
         self.db.prepare("SELECT name FROM shelves ORDER BY id")?.query_map([], |r| r.get(0))?.collect()
     }

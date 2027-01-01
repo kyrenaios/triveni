@@ -143,9 +143,8 @@ pub fn finish(ui: &Rc<Ui>) {
 /// Read the notes of the page again, and show them.
 pub fn refresh(ui: &Rc<Ui>) {
     let Some(page) = ui.page.borrow().clone() else { return };
-    let labels = ui.store.labels(page.work.id).unwrap_or_default();
-    let exists = |passage: &str| labels.iter().any(|l| l == passage);
-    match ui.notes.on(&page, exists) {
+    let notes = ui.store.labels(page.work.id).and_then(|labels| ui.notes.on(&page, &labels));
+    match notes {
         Ok(here) => drop(ui.desk.here.replace(here)),
         Err(e) => {
             ui.desk.here.borrow_mut().clear();

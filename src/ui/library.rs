@@ -26,6 +26,8 @@ pub struct Library {
     search: gtk::SearchEntry,
     english: adw::ToggleGroup,
     status: gtk::Label,
+    /// To the downloads. It stands out when newer texts are out.
+    more: gtk::Button,
 }
 
 fn scrolled(child: &impl IsA<gtk::Widget>) -> gtk::ScrolledWindow {
@@ -170,14 +172,8 @@ impl Library {
             .margin_bottom(6)
             .build();
         bottom.append(&status);
-        bottom.append(
-            &gtk::Button::builder()
-                .icon_name("folder-download-symbolic")
-                .tooltip_text("Download texts, and our translations (Ctrl+Shift+T)")
-                .css_classes(["flat"])
-                .action_name("win.translations")
-                .build(),
-        );
+        let more = gtk::Button::builder().icon_name("folder-download-symbolic").action_name("win.translations").build();
+        bottom.append(&more);
         bottom.append(&gtk::Button::builder().icon_name("help-browser-symbolic").tooltip_text("Help (F1)").css_classes(["flat"]).action_name("win.help").build());
 
         let bars = adw::ToolbarView::new();
@@ -195,7 +191,7 @@ impl Library {
         bars.add_bottom_bar(&bottom);
         let view = adw::NavigationView::new();
         view.add(&adw::NavigationPage::with_tag(&bars, "Library", "shelves"));
-        Library { view, first, categories, found, nothing, scroll, index: RefCell::default(), all: RefCell::default(), search, english, status }
+        Library { view, first, categories, found, nothing, scroll, index: RefCell::default(), all: RefCell::default(), search, english, status, more }
     }
 }
 
@@ -297,6 +293,9 @@ pub fn opened(ui: &Rc<Ui>) {
 
 /// List the shelves.
 fn fill(ui: &Rc<Ui>) {
+    let newer = super::downloads::behind(ui);
+    ui.shelves.more.set_css_classes(&[if newer { "suggested-action" } else { "flat" }]);
+    ui.shelves.more.set_tooltip_text(Some(if newer { "Newer texts are out (Ctrl+Shift+T)" } else { "Download texts, and our translations (Ctrl+Shift+T)" }));
     let shelves = &ui.shelves;
     let order = ui.store.categories().unwrap_or_default();
     let names = ui.store.shelves().unwrap_or_default();

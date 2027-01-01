@@ -23,8 +23,16 @@ pub struct Work {
     stopped: Cell<bool>,
 }
 
+/// In place of a source: the library that comes with Triveni.
+const LIBRARY: &str = "library";
+
+/// Whether the library is of an older release than the program.
+pub fn behind(ui: &Ui) -> bool {
+    sources::share().and_then(|s| sources::release(&s)).is_some_and(|tag| tag != ui.store.release())
+}
+
 /// Run get.py, and call `heard` with what it says on the way.
-async fn run(args: &[&str], work: Option<&Work>, heard: impl Fn(&str, Option<f64>)) -> Result<Vec<Source>, String> {
+async fn run(args: &[&str], work: Option<&Work>, heard: impl Fn(&str, Option<f64>)) -> Result<(Vec<Source>, u64), String> {
     let share = sources::share().ok_or("the tools of Triveṇī are not where it was installed")?;
     let mut command: Vec<OsString> = vec!["python3".into(), "-B".into(), share.join("tools/get.py").into()];
     command.extend(args.iter().map(OsString::from));
@@ -38,7 +46,7 @@ async fn run(args: &[&str], work: Option<&Work>, heard: impl Fn(&str, Option<f64
     while let Ok(Some(line)) = lines.read_line_utf8_future(glib::Priority::DEFAULT).await.map(|l| l.map(|l| l.to_string())) {
         match sources::read(&line) {
             Some(Said::Doing(what, share)) => heard(&what, share),
-            Some(Said::Done(sources)) => end = Ok(sources),
+            Some(Said::Done(sources, newer)) => end = Ok((sources, newer)),
             Some(Said::Failed(e)) => end = Err(e),
             None => {}
         }
@@ -105,7 +113,7 @@ impl Page {
         let of = self.clone();
         glib::spawn_future_local(async move {
             match run(&["list"], None, |_, _| {}).await {
-                Ok(sources) => of.show(&sources),
+                Ok((sources, newer)) => of.show(&sources, newer),
                 Err(e) => of.show_error(&e),
             }
         });
@@ -125,10 +133,26 @@ impl Page {
         self.rows.borrow_mut().push(row.upcast());
     }
 
-    fn show(&self, sources: &[Source]) {
+    fn show(&self, sources: &[Source], newer: u64) {
         let Some(ui) = self.ui.upgrade() else { return };
         self.clear();
         let busy = ui.downloads.key.borrow().clone();
+        if newer > 0 || busy.as_deref() == Some(LIBRARY) {
+            let row = adw::ActionRow::builder()
+                .title("Newer texts are out")
+                .subtitle(escape(&format!("The library that comes with Triveṇī, corrected: {}. What you downloaded, your notes and our translations stay", size(newer))))
+                .build();
+            if busy.as_deref() == Some(LIBRARY) {
+                self.progress(&row);
+            } else {
+                let update = gtk::Button::builder().label("Update").valign(gtk::Align::Center).css_classes(["suggested-action"]).sensitive(busy.is_none()).build();
+                let of = self.clone();
+                update.connect_clicked(move |_| of.start("update", LIBRARY));
+                row.add_suffix(&update);
+            }
+            self.group.add(&row);
+            self.rows.borrow_mut().push(row.upcast());
+        }
         for source in sources {
             let row = adw::ActionRow::builder()
                 .title(format!("<a href=\"{}\">{}</a>", escape(&source.link), escape(&source.name)))
@@ -140,20 +164,7 @@ impl Page {
                 button
             };
             if busy.as_ref() == Some(&source.key) {
-                let bar = gtk::ProgressBar::builder().valign(gtk::Align::Center).width_request(120).build();
-                row.add_suffix(&bar);
-                let stop = button("Stop", "Stop. What has come is kept, and it goes on from there");
-                stop.set_sensitive(true);
-                let weak = self.ui.clone();
-                stop.connect_clicked(move |stop| {
-                    let Some(ui) = weak.upgrade() else { return };
-                    stop.set_sensitive(false);
-                    ui.downloads.stopped.set(true);
-                    if let Some(process) = ui.downloads.process.borrow().as_ref() {
-                        process.send_signal(15);
-                    }
-                });
-                self.bar.replace(Some((bar, row.clone())));
+                self.progress(&row);
             } else {
                 if source.behind > 0 {
                     let of = self.clone();
@@ -179,6 +190,28 @@ impl Page {
             self.rows.borrow_mut().push(row.upcast());
         }
         self.follow();
+    }
+
+    /// The bar of what is under way in its row, and the button to stop it.
+    fn progress(&self, row: &adw::ActionRow) {
+        let bar = gtk::ProgressBar::builder().valign(gtk::Align::Center).width_request(120).build();
+        row.add_suffix(&bar);
+        let stop = gtk::Button::builder()
+            .label("Stop")
+            .tooltip_text("Stop. What has come is kept, and it goes on from there")
+            .valign(gtk::Align::Center)
+            .build();
+        row.add_suffix(&stop);
+        let weak = self.ui.clone();
+        stop.connect_clicked(move |stop| {
+            let Some(ui) = weak.upgrade() else { return };
+            stop.set_sensitive(false);
+            ui.downloads.stopped.set(true);
+            if let Some(process) = ui.downloads.process.borrow().as_ref() {
+                process.send_signal(15);
+            }
+        });
+        self.bar.replace(Some((bar, row.clone())));
     }
 
     fn ask_remove(&self, source: &Source) {
@@ -208,7 +241,8 @@ impl Page {
         let (of, key) = (self.clone(), key.to_string());
         glib::spawn_future_local(async move {
             of.fill();
-            let done = run(&[what, &key], Some(&ui.downloads), |what, share| {
+            let args: &[&str] = if key == LIBRARY { &[what] } else { &[what, &key] };
+            let done = run(args, Some(&ui.downloads), |what, share| {
                 ui.downloads.doing.replace((what.to_string(), share));
             })
             .await;

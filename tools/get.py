@@ -7,6 +7,8 @@ has to fetch from its source.
     get.py add SOURCE        fetch the texts of a source and put them in
     get.py remove SOURCE     take them out again, with the files
     get.py refresh [SOURCE]  make those anew that our corrections have changed
+    get.py update            take in the library of this release, where that at
+                             hand is older; what was downloaded from a source stays
 
 It writes one JSON object to a line: {"what", "at", "of"} as it goes on, then
 {"done"} or {"error"}. What was fetched stays in DATA/downloads, so that it goes
@@ -50,6 +52,10 @@ SOURCES = {
     "others": ("Other texts", "https://github.com/dharmamitra/dharmanexus-sanskrit", "Newer editions, and no licence stated."),
     "modern": ("Newer printed translations", "https://github.com/dharmamitra/mitrasamgraha-dataset", "English by people whose books may still be in copyright. They are added to texts that you have."),
 }
+
+
+# The release before libraries had its name in them
+FIRST = "texts-1"
 
 
 def say(**what):
@@ -155,12 +161,13 @@ class Sources:
             if free == "0" and self.size[name] > 1024:
                 self.texts[source if source in SOURCES else "others"].append(name)
         self.texts["modern"] = self.downloads["newer"]
-        self.present, self.made, self.newer = set(), {}, set()
+        self.present, self.made, self.newer, self.tag = set(), {}, set(), None
         if library_path().exists():
             db = sqlite3.connect(f"file:{library_path()}?mode=ro", uri=True)
             self.present = {f for f, in db.execute("SELECT file FROM works")}
             if db.execute("SELECT 1 FROM sqlite_master WHERE name = 'made'").fetchone():
                 self.made = dict(db.execute("SELECT file, fixes FROM made"))
+            self.tag = (db.execute("SELECT value FROM meta WHERE key = 'release'").fetchone() or [FIRST])[0]
             self.newer = {f for f, by in db.execute("SELECT file, by FROM versions v JOIN works w ON w.id = v.work WHERE kind = 'human'") if not library.is_old(by)}
             db.close()
 
@@ -203,6 +210,60 @@ class Sources:
             }
             for key, (name, link, why) in SOURCES.items()
         ]
+
+    def update(self):
+        """The library of this release in place of an older one, text by text."""
+        release = self.downloads["release"]
+        fetch_big(release["at"] + "dictionary.sqlite", data() / "dictionary.sqlite", release["files"]["dictionary.sqlite"], "The dictionary")
+        if self.tag != release["tag"]:
+            new = library_path().with_name("library.new.sqlite")
+            fetch_big(release["at"] + "library.sqlite", new, release["files"]["library.sqlite"], "The new texts")
+            self.take(new, release["tag"])
+            new.unlink()
+        self.drop()
+        # Newer translations that were in these texts, and our corrections to the others
+        again = [n for n in self.texts["modern"] if n in self.newer and n not in Sources().newer and all(p.exists() for _, p in self.files(n))]
+        self.build(again)
+        for key in SOURCES:
+            self.build(Sources().behind(key))
+
+    def drop(self):
+        """Takes out the texts that are no longer among ours."""
+        db = sqlite3.connect(library_path(), timeout=30)
+        for name in library.DROPPED:
+            for work, in db.execute("SELECT id FROM works WHERE file = ?", (name,)).fetchall():
+                for table, key in (("versions", "work"), ("pages", "work"), ("bodies", "work"), ("works", "id")):
+                    db.execute(f"DELETE FROM {table} WHERE {key} = ?", (work,))
+            db.execute("DELETE FROM made WHERE file = ?", (name,))
+        db.commit()
+        db.close()
+
+    def take(self, new, tag):
+        db = sqlite3.connect(library_path(), timeout=30)
+        db.execute("ATTACH ? AS new", (str(new),))
+        db.execute("CREATE TABLE IF NOT EXISTS made(file TEXT PRIMARY KEY, fixes TEXT)")
+        changed = [f for f, in db.execute("SELECT n.file FROM new.made n LEFT JOIN main.made m ON m.file = n.file WHERE m.fixes IS NOT n.fixes ORDER BY n.file")]
+        # Some at a time, each text whole: it goes on from there if it is stopped
+        for i in range(0, len(changed), 40):
+            say(what="Putting in the new texts", at=i, of=len(changed))
+            for name in changed[i : i + 40]:
+                old = db.execute("SELECT id FROM main.works WHERE file = ?", (name,)).fetchone()
+                theirs = db.execute("SELECT id FROM new.works WHERE file = ?", (name,)).fetchone()[0]
+                mine = old[0] if old else theirs
+                if not old and db.execute("SELECT 1 FROM main.works WHERE id = ?", (mine,)).fetchone():
+                    mine = db.execute("SELECT max(id) + 1 FROM main.works").fetchone()[0]
+                for table, key in (("versions", "work"), ("pages", "work"), ("bodies", "work"), ("works", "id")):
+                    db.execute(f"DELETE FROM main.{table} WHERE {key} = ?", (mine,))
+                    columns = [c[1] for c in db.execute(f"PRAGMA new.table_info({table})") if c[1] != key]
+                    db.execute(f"INSERT INTO main.{table}({key}, {', '.join(columns)}) SELECT ?, {', '.join(columns)} FROM new.{table} WHERE {key} = ?", (mine, theirs))
+                db.execute("INSERT OR REPLACE INTO main.made SELECT file, fixes FROM new.made WHERE file = ?", (name,))
+            db.commit()
+        for table in ("shelves", "categories"):
+            db.execute(f"DELETE FROM main.{table}")
+            db.execute(f"INSERT INTO main.{table} SELECT * FROM new.{table}")
+        db.execute("INSERT OR REPLACE INTO main.meta VALUES ('release', ?)", (tag,))
+        db.commit()
+        db.close()
 
     def common(self):
         """What the texts of all sources need: the catalogue, and what of the
@@ -300,7 +361,7 @@ def stop(*_):
 def main():
     signal.signal(signal.SIGTERM, stop)
     p = argparse.ArgumentParser()
-    p.add_argument("do", choices=["start", "list", "add", "remove", "refresh"])
+    p.add_argument("do", choices=["start", "list", "add", "remove", "refresh", "update"])
     p.add_argument("source", nargs="?", choices=list(SOURCES))
     a = p.parse_args()
     if a.do in ("add", "remove") and not a.source:
@@ -308,11 +369,13 @@ def main():
     try:
         sources = Sources()
         if a.do == "list":
-            say(done=True, sources=sources.list())
+            release = sources.downloads["release"]
+            behind = library_path().exists() and sources.tag != release["tag"]
+            say(done=True, sources=sources.list(), update=release["files"]["library.sqlite"]["size"] if behind else 0)
             return
         if a.do != "start" and not library_path().exists():
             raise RuntimeError("there is no library yet")
-        {"start": sources.start, "add": lambda: sources.add(a.source), "remove": lambda: sources.remove(a.source), "refresh": lambda: sources.refresh(a.source)}[a.do]()
+        {"start": sources.start, "add": lambda: sources.add(a.source), "remove": lambda: sources.remove(a.source), "refresh": lambda: sources.refresh(a.source), "update": sources.update}[a.do]()
         say(done=True)
     except (OSError, RuntimeError, ValueError, KeyError, sqlite3.Error, zipfile.BadZipFile) as e:
         say(error=str(e) or type(e).__name__)

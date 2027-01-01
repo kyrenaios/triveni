@@ -22,6 +22,8 @@ import pathlib
 import re
 import sys
 
+import library
+
 LAST_YEAR = 1930
 NC_SA = "CC BY-NC-SA 4.0"
 # GRETIL has these in one file, DharmaNexus in many
@@ -81,6 +83,8 @@ def main():
     stems = {stem(n) for n in old if len(stem(n)) >= 4}
     for entry in json.loads((cache / "SA_files.json").read_text()):
         name, meta = entry["filename"], entry.get("raw_metadata") or ""
+        if name in library.DROPPED:
+            continue
         said = re.search(r"\*\*Source[^*]*:\*\* *([^\n]+)", meta)
         said = said[1] if said else ""
         source = next((key for key, start in SOURCES if said.startswith(start)), "others")

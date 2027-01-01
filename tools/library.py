@@ -27,6 +27,7 @@ import unicodedata
 import zlib
 
 import chinese
+import clean
 import headers
 import readings
 import shelves
@@ -35,7 +36,7 @@ from translate import END, rows_of
 HERE = pathlib.Path(__file__).resolve().parent
 MOST_ROWS = 90
 # To be raised when this program makes the texts otherwise than before
-BUILDER = 1
+BUILDER = 2
 # Mitrasamgraha's file, the texts it translates, and who translated them
 HUMAN = [
     ("GE07mbh-ganguly", ["SA_GE07_mbh_%02d_u" % n for n in range(1, 19)], "K. M. Ganguli, 1883–1896"),
@@ -104,7 +105,7 @@ def fixes(name):
     """What of ours goes into a text, in short: it changes with every
     correction, and tells whether a text in a library is behind."""
     all_ = hashlib.sha256(str(BUILDER).encode())
-    for kind in ("aligned", "sandhi", "stray", "words"):
+    for kind in ("aligned", "clean", "english", "sandhi", "stray", "words"):
         file = HERE.parent / f"translations/{kind}/{name}.json"
         if file.exists():
             all_.update(kind.encode() + file.read_bytes())
@@ -152,13 +153,23 @@ def split_matches(job):
 
 # --- A text: its lines, rows and pages
 
+# Texts of DharmaNexus that have no place here: a German translation of the
+# Kathāratnākara without its Sanskrit
+DROPPED = {"SA_GK21_karaka"}
+
 NUMBERED = re.compile(r"^\s*(\d+[.,]\d+(?:[.,]\d+)*)([a-z]{0,2})([*@]\S*)?\s+(?=\S)")
+# The number in a code in brackets: (AVŚ_10,8.33a), (KauśS_2,1[10].1)
+BRACKETED = re.compile(r"^\s*[(\[]_?[^\W\d_a-z][^\W\d_]{0,10}_(\d+(?:[.,]\d+)+)([a-z]{0,2})(?:\[[\d.]+\](\.\d+)?[a-z]{0,2})?_?[)\]]\s*")
 AFTER = re.compile(r"(?://|\|\||॥)\s*(?:[^\s/|\d]*[_ ])?\(?(\d+(?:[.,]\d+)*)[a-z*]{0,2}\)?\s*(?://|\|\||॥)?\s*$")
 HEADED = re.compile(r"^\s*[A-Z]\w{1,12}(?:_|\s*[\x15§]\s*)(\d+(?:\.\d+)*):?\s+")
 LEGEND = re.compile(r"^\s*(\{\w+\}|.*\*{6,}|The four padas|4: //)")
 
 
+SEEN = re.compile(r"[^\W_]|…")
+
+
 def tidy(text):
+    text = clean.line(text)
     text = re.sub(r"[$&%#\x00-\x1f]", " ", text)
     text = re.sub(r"\s*\((?:\w+,\s*)?Vaidya\s*\d+\)", "", text)
     text = re.sub(r"\s+", " ", text).strip()
@@ -173,17 +184,20 @@ def layout(segments, matches):
     """The rows: {ref, lines, segs}, the first of the segments' indexes."""
     texts = [s["original"] for s in segments]
     n = max(1, len(texts))
+    coded = sum(bool(BRACKETED.match(t)) for t in texts) > 0.3 * n
+    if coded:
+        texts = [BRACKETED.sub(lambda m: f"{m[1]}{m[3] or ''}{m[2]} ", t) for t in texts]
     numbered = [NUMBERED.match(t) for t in texts]
     after = [AFTER.search(t) for t in texts]
     rows = []
-    if sum(map(bool, numbered)) > 0.4 * n:
+    if coded or sum(map(bool, numbered)) > 0.4 * n:
         last = None
         for i, (text, m) in enumerate(zip(texts, numbered)):
             if m and m[3]:
                 continue  # A passage the edition rejects, from its apparatus
             ref = plain(m[1]) if m else None
             line = tidy(text[m.end() :] if m else text)
-            if not re.search(r"\w", line):
+            if not SEEN.search(line):
                 continue
             if rows and ref is not None and ref == last or (rows and not m and last):
                 rows[-1]["lines"].append(line)
@@ -198,12 +212,12 @@ def layout(segments, matches):
             if i < 40 and LEGEND.match(text):
                 continue
             line = tidy(text[: m.start()] + "//" if m else text)
-            if not re.search(r"\w", line) and not (row and m):
+            if not SEEN.search(line) and not (row and m):
                 continue
             if row is None:
                 row = {"ref": "", "lines": [], "segs": []}
                 rows.append(row)
-            if re.search(r"\w", line):
+            if SEEN.search(line):
                 row["lines"].append(line)
             row["segs"].append(i)
             if m:
@@ -219,7 +233,8 @@ def layout(segments, matches):
         head = next((h[1] for h in (HEADED.match(texts[i]) for i in at) if h), None)
         text = tidy(re.sub(HEADED, "", r["sa"]))
         m = AFTER.search(text)
-        rows.append({"ref": head or "", "lines": [text], "segs": at, "after": plain(m[1]) if m else ""})
+        if SEEN.search(text):
+            rows.append({"ref": head or "", "lines": [text], "segs": at, "after": plain(m[1]) if m else ""})
         chapter = head or chapter
     return rows, False
 
@@ -385,6 +400,10 @@ def build(job):
     carded, segments = {s["segmentnr"] for s in segments[:card]}, segments[card:]
     if name in readings.TEXTS:
         segments = readings.clean(segments)
+    else:
+        notes = HERE.parent / f"translations/clean/{name}.json"
+        segments, gone = clean.without_notes(segments, load(notes) if notes.exists() else {})
+        carded |= gone
     regular = HERE.parent / f"translations/sandhi/{name}.json"
     if regular.exists():
         with_sandhi(segments, load(regular))
@@ -410,10 +429,14 @@ def build(job):
             units = load(file)
         except (OSError, ValueError):
             continue
-        for u in units if card else []:
+        ours = HERE.parent / f"translations/english/{name}.json"
+        shorter = load(ours).get(model, {}) if ours.exists() else {}
+        for u in units if carded else []:
             if carded & set(u["segs"]) and not carded >= set(u["segs"]):
-                u["en"] = headers.without(u["en"])
-        versions.append(("en", "English, DharmaNexus", model, cells([(u["segs"], u["en"]) for u in units], rows, of_segment), {"kind": "ai-nexus"}))
+                # What stands for the lines that are left, by tools/notes.py
+                was = shorter.get(u["segs"][0].partition(":")[2])
+                u["en"] = clean.taken_out(u["en"], was[1]) if was and was[0] == clean.total(u["en"]) else headers.without(u["en"])
+        versions.append(("en", "English, DharmaNexus", model, cells([(u["segs"], clean.english(u["en"]) if u["en"] else u["en"]) for u in units], rows, of_segment), {"kind": "ai-nexus"}))
     parallel = collections.defaultdict(list)
     for segs, text, place, words in matches:
         parallel[text].append((segs, place, words))
@@ -577,6 +600,7 @@ def main():
     db.execute("CREATE TABLE IF NOT EXISTS made(file TEXT PRIMARY KEY, fixes TEXT)")
     allowed = terms()
     failed, stats = [], collections.Counter()
+    entries = [e for e in entries if e["filename"] not in DROPPED]
     jobs = [(e["filename"], cache, pairs.get(e["filename"], []), corrections.get(e["filename"], [])) for e in entries]
     with multiprocessing.Pool(a.jobs, maxtasksperchild=40) as pool:
         for name, text, error in pool.imap_unordered(build, jobs, chunksize=1):
@@ -620,7 +644,7 @@ def main():
     if not a.only and not a.update:
         import ramayana
 
-        stats["rows"] += ramayana.add(db, cache, len(entries) + 1, shelves.place("itihasa_ramayana")[0], pack)
+        stats["rows"] += ramayana.add(db, cache, len(order) + 1, shelves.place("itihasa_ramayana")[0], pack)
     if not a.update:
         db.execute("INSERT INTO meta VALUES ('nexus', ?)", ((cache / "nexus/COMMIT").read_text().strip(),))
         db.execute("CREATE INDEX works_shelf ON works(shelf, category, id)")

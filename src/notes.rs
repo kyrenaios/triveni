@@ -168,6 +168,18 @@ pub fn address(page: &Page) -> (&str, &str) {
     (&page.work.file, &page.label)
 }
 
+/// The passage that stands where `gone` was, which the text has no more: the
+/// last that starts at its number or before it. Rows that were taken out move
+/// the bounds of those after them.
+fn heir<'a>(gone: &str, labels: &'a [String]) -> Option<&'a str> {
+    let start = |label: &str| -> Vec<u64> {
+        let first = label.split(['–', '·']).next().unwrap_or_default();
+        first.split(|c: char| !c.is_ascii_digit()).filter_map(|n| n.parse().ok()).collect()
+    };
+    let at = start(gone);
+    labels.iter().rev().find(|l| start(l) <= at).or(labels.first()).map(String::as_str)
+}
+
 impl Note {
     /// A note on `spot`, or on all of the passage.
     pub fn on(page: &Page, spot: Option<&Spot>, body: &str, model: &str) -> Note {
@@ -344,10 +356,29 @@ impl Notes {
         Ok(Notes { db })
     }
 
-    /// The notes on a page, in the order of the text. `exists` tells whether
-    /// the work still has a passage: the notes of one that is gone are shown
-    /// where their words are now.
-    pub fn on(&self, page: &Page, exists: impl Fn(&str) -> bool) -> rusqlite::Result<Vec<(Note, Place)>> {
+    /// Let the page have what was kept on passages that the text has no more,
+    /// and whose heir it is: questions, and notes on all of the passage.
+    /// `labels` are the passages that there are.
+    fn inherit(&self, page: &Page, labels: &[String]) -> rusqlite::Result<()> {
+        let (work, passage) = address(page);
+        let kept: Vec<String> = self
+            .db
+            .prepare_cached("SELECT passage FROM answers WHERE work = ?1 UNION SELECT passage FROM notes WHERE work = ?1 AND lines = 0 AND quote = ''")?
+            .query_map([work], |r| r.get(0))?
+            .collect::<Result<_, _>>()?;
+        for gone in kept.iter().filter(|k| !labels.contains(k) && heir(k, labels) == Some(passage)) {
+            // The same question may have an answer here already
+            self.db.execute("UPDATE OR IGNORE answers SET passage = ?3 WHERE work = ?1 AND passage = ?2", [work, gone, passage])?;
+            self.db.execute("UPDATE notes SET passage = ?3 WHERE work = ?1 AND passage = ?2 AND lines = 0 AND quote = ''", [work, gone, passage])?;
+        }
+        Ok(())
+    }
+
+    /// The notes on a page, in the order of the text. `labels` are the passages
+    /// that the work has: the notes of one that is gone are shown where their
+    /// words are now, and at its heir.
+    pub fn on(&self, page: &Page, labels: &[String]) -> rusqlite::Result<Vec<(Note, Place)>> {
+        self.inherit(page, labels)?;
         let (work, passage) = address(page);
         let all: Vec<Note> = self
             .db
@@ -361,7 +392,8 @@ impl Notes {
             .into_iter()
             .filter_map(|note| {
                 let place = note.place(page);
-                let ours = note.passage == passage || (matches!(place, Place::At(_)) && !exists(&note.passage));
+                let gone = !labels.contains(&note.passage);
+                let ours = note.passage == passage || gone && (matches!(place, Place::At(_)) || heir(&note.passage, labels) == Some(passage));
                 ours.then_some((note, place))
             })
             .collect();
@@ -494,16 +526,40 @@ mod tests {
         note.body = "two".into();
         db.keep(&note).unwrap();
         db.keep(&Note::on(&page, None, "all", "M")).unwrap();
-        let there = db.on(&page, |_| true).unwrap();
+        let labels = |all: &[&str]| all.iter().map(|l| l.to_string()).collect::<Vec<_>>();
+        let there = db.on(&page, &labels(&[&page.label])).unwrap();
         assert_eq!(there.len(), 2);
         assert_eq!(there[1], (note.clone(), Place::At(spot)));
         // Another passage has them only if theirs is gone
         let mut other = page.clone();
         other.label = "1–99".into();
-        assert!(db.on(&other, |_| true).unwrap().is_empty());
-        assert_eq!(db.on(&other, |_| false).unwrap().len(), 1);
+        assert!(db.on(&other, &labels(&[&page.label, "1–99"])).unwrap().is_empty());
+        assert_eq!(db.on(&other, &labels(&["0", "1–99", "100"])).unwrap().len(), 2);
         db.delete(note.id).unwrap();
-        assert_eq!(db.on(&page, |_| true).unwrap().len(), 1);
+        assert_eq!(db.on(&other, &labels(&["1–99"])).unwrap().len(), 1);
+    }
+
+    #[test]
+    fn nothing_is_lost_with_a_passage() {
+        let labels: Vec<String> = ["1–88", "89–175", "176–260"].map(String::from).into();
+        assert_eq!(heir("180–269", &labels), Some("176–260"));
+        assert_eq!(heir("91–179", &labels), Some("89–175"));
+        let verses: Vec<String> = ["1.1", "1.2", "2.1 · part 2"].map(String::from).into();
+        assert_eq!((heir("1.7", &verses), heir("0", &verses)), (Some("1.2"), Some("1.1")));
+        let (db, mut page) = (db(), page());
+        page.label = "91–179".into();
+        let s = Saved { question: "Who?".into(), answer: "Ajax".into(), model: "M".into(), mode: "Q&A".into() };
+        db.save(&page, &s).unwrap();
+        db.keep(&Note::on(&page, None, "all", "")).unwrap();
+        let mut lost = Note::on(&page, Some(&words(&page, 0, "", 6..12).unwrap()), "x", "");
+        lost.quote = "gone".into();
+        db.keep(&lost).unwrap();
+        page.label = "1–88".into();
+        assert!(db.on(&page, &labels).unwrap().is_empty() && db.saved(&page).unwrap().is_empty());
+        page.label = "89–175".into();
+        let there = db.on(&page, &labels).unwrap();
+        assert_eq!(there.iter().map(|n| n.1.clone()).collect::<Vec<_>>(), [Place::Passage, Place::Lost]);
+        assert_eq!(db.saved(&page).unwrap(), [s]);
     }
 
     #[test]

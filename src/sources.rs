@@ -26,7 +26,9 @@ pub struct Source {
 pub enum Said {
     /// What it does, and how far it is, from 0 to 1, if that is known.
     Doing(String, Option<f64>),
-    Done(Vec<Source>),
+    /// The sources, if they were asked for, and the bytes of a newer library to
+    /// take in; 0 if there is none.
+    Done(Vec<Source>, u64),
     Failed(String),
 }
 
@@ -69,10 +71,16 @@ pub fn read(line: &str) -> Option<Said> {
             kept: number(s, "kept"),
             behind: number(s, "behind"),
         });
-        return Some(Said::Done(sources.collect()));
+        return Some(Said::Done(sources.collect(), v["update"].as_u64().unwrap_or_default()));
     }
     let (at, of) = (v["at"].as_f64()?, v["of"].as_f64()?);
     Some(Said::Doing(v["what"].as_str()?.into(), (of > 0.0).then(|| (at / of).clamp(0.0, 1.0))))
+}
+
+/// The release of the texts that goes with this version of the program.
+pub fn release(share: &Path) -> Option<String> {
+    let known: Value = serde_json::from_slice(&std::fs::read(share.join("data/downloads.json")).ok()?).ok()?;
+    known["release"]["tag"].as_str().map(String::from)
 }
 
 /// The translations of ours that come with Triveni.
@@ -95,9 +103,9 @@ mod tests {
         assert_eq!(read(r#"{"what": "Downloading", "at": 5, "of": 20}"#), Some(Said::Doing("Downloading".into(), Some(0.25))));
         assert_eq!(read(r#"{"what": "Checking", "at": 0, "of": 0}"#), Some(Said::Doing("Checking".into(), None)));
         assert_eq!(read(r#"{"error": "no"}"#), Some(Said::Failed("no".into())));
-        assert_eq!(read(r#"{"done": true}"#), Some(Said::Done(vec![])));
+        assert_eq!(read(r#"{"done": true}"#), Some(Said::Done(vec![], 0)));
         assert_eq!(read("Traceback"), None);
-        let Some(Said::Done(all)) = read(r#"{"done": true, "sources": [{"key": "dsbc", "texts": 253, "here": 2, "size": 24000000}]}"#) else { panic!() };
+        let Some(Said::Done(all, 7)) = read(r#"{"done": true, "update": 7, "sources": [{"key": "dsbc", "texts": 253, "here": 2, "size": 24000000}]}"#) else { panic!() };
         assert_eq!((all[0].key.as_str(), all[0].texts, all[0].here, size(all[0].size)), ("dsbc", 253, 2, "24 MB".to_string()));
     }
 
