@@ -60,7 +60,9 @@ library lights up, and **Update** on that page fetches the new library. What you
 downloaded, your notes and our translations stay. Texts from the other sources have
 "Correct", which puts our corrections in without fetching them again.
 
-The same page has our own translations, to import and export.
+The same page has our own translations, to import and export. When you open it,
+Triveṇī asks GitHub whether there are newer ones, and **Update…** shows them. If you
+changed a translation yourself, it is replaced only if you tick it.
 
 ## Ask an AI
 

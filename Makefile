@@ -20,6 +20,7 @@ build:
 
 check:
 	cargo test --locked
+	python3 -B tools/ours.py --check
 
 install: build
 	install -Dm755 target/release/triveni "$(DESTDIR)$(BINDIR)/triveni"

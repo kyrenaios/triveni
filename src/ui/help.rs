@@ -41,7 +41,7 @@ const PAGES: &[Page] = &[
                 "More texts",
                 "The button below the library, or <b>Ctrl+Shift+T</b>, has the texts that you can download from their sources, \
                  and the translations of ours to import and export. It lights up when newer texts are out: Update fetches them, \
-                 and what you downloaded and wrote stays.",
+                 and what you downloaded and wrote stays. Newer translations of ours show there too: when the window opens, it asks GitHub for them.",
             ),
         ],
     ),

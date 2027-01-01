@@ -1,0 +1,17 @@
+{
+ "SA_K06_bsu051_u": {
+  "sha256": "fc16838126f56238257cf65d96cc52acec2e38c877e94d9751809ea647b5b5eb",
+  "size": 91599,
+  "before": [
+   "a4453bda6efbf2528f66113dd092aedb756f3b6035ce78f3ee24ed2ebe327c46"
+  ]
+ },
+ "SA_K10_vimkn_u": {
+  "sha256": "c2a7d1c957884814f1507760033e0750008866d01b2667eacb51367538a04f26",
+  "size": 433190,
+  "before": [
+   "111a4585987f2cfb2674a02aa31bdaef9ed5cfe35a3d42a754e82198c74fdc62",
+   "6251c6117af8713a9144ddcf23df8ddd4276cfb6670b46f0e18924b1a60d8252"
+  ]
+ }
+}

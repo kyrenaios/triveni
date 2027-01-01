@@ -4,10 +4,12 @@
 use super::Ui;
 use adw::prelude::*;
 use gtk::{gio, glib};
+use std::cell::RefCell;
 use std::path::PathBuf;
 use std::rc::{Rc, Weak};
 use triveni::markup::escape;
 use triveni::ours::{self, Entry};
+use triveni::sources::Have;
 use triveni::store::Found;
 
 /// The window of the translations, as long as it is open.
@@ -19,6 +21,9 @@ struct Manager {
     stack: gtk::Stack,
     list: gtk::ListBox,
     export: gtk::Button,
+    banner: adw::Banner,
+    /// Those that GitHub has newer: the text, its title and what is here.
+    newer: Rc<RefCell<Vec<(String, String, Have)>>>,
 }
 
 pub fn show(ui: &Rc<Ui>) {
@@ -63,8 +68,16 @@ pub fn show(ui: &Rc<Ui>) {
     toasts.set_child(Some(&bars));
     let dialog = adw::Dialog::builder().title("Texts and translations").content_width(860).content_height((ui.window.height() * 9 / 10).clamp(420, 760)).child(&toasts).build();
 
-    let m = Manager { ui: Rc::downgrade(ui), dialog, toasts, stack, list, export };
+    let banner = adw::Banner::builder().button_label("Update…").build();
+    let ours = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    ours.append(&banner);
+    stack.set_vexpand(true);
+    ours.append(&stack);
+
+    let m = Manager { ui: Rc::downgrade(ui), dialog, toasts, stack, list, export, banner, newer: Rc::default() };
     m.fill();
+    let of = m.clone();
+    m.banner.connect_button_clicked(move |_| of.ask_update());
     let of = m.clone();
     import.connect_clicked(move |_| of.choose_import());
     let of = m.clone();
@@ -72,7 +85,10 @@ pub fn show(ui: &Rc<Ui>) {
     let of = m.clone();
     let downloads = super::downloads::Page::new(ui, move |heading, body| of.warn(heading, body));
     pages.add_titled_with_icon(&downloads.view, Some("downloads"), "Downloads", "folder-download-symbolic");
-    pages.add_titled_with_icon(&m.stack, Some("ours"), "Our translations", "document-edit-symbolic");
+    let tab = pages.add_titled_with_icon(&ours, Some("ours"), "Our translations", "document-edit-symbolic");
+    // The tab tells of it, for the window opens with the other
+    m.banner.connect_revealed_notify(move |banner| tab.set_needs_attention(banner.is_revealed()));
+    m.look_for_newer();
     // Import and export are for the translations
     let which = [import, m.export.clone()];
     let show = move |pages: &adw::ViewStack| {
@@ -86,6 +102,16 @@ pub fn show(ui: &Rc<Ui>) {
 
 fn texts(n: usize) -> String {
     if n == 1 { "1 translation".into() } else { format!("{n} translations") }
+}
+
+/// What is said of one that GitHub has newer, and whether to take it in unless
+/// the user says otherwise.
+fn offered(have: Have) -> (&'static str, bool) {
+    match have {
+        Have::Older => ("Newer than yours", true),
+        Have::Nothing => ("You do not have it", true),
+        Have::Changed => ("Yours was changed, or is from elsewhere: it would be replaced", false),
+    }
 }
 
 /// What the row of a text says below its title.
@@ -149,6 +175,85 @@ impl Manager {
         }
     }
 
+    /// Ask GitHub, quietly, whether it has newer ones of texts that are here.
+    fn look_for_newer(&self) {
+        let of = self.clone();
+        glib::spawn_future_local(async move {
+            let answer = super::downloads::run(&["ours"], None, |_, _| {}).await;
+            let Some(ui) = of.ui.upgrade() else { return };
+            let found = answer.unwrap_or_else(|e| {
+                eprintln!("triveni: our translations on GitHub: {e}");
+                Default::default()
+            });
+            let works = ui.works();
+            let newer: Vec<_> = found.ours.into_iter().filter_map(|(file, have)| works.iter().find(|w| w.file == file).map(|w| (file, w.title.clone(), have))).collect();
+            // What the user has changed is offered, but is no news
+            let news = newer.iter().filter(|n| n.2 != Have::Changed).count();
+            of.banner.set_title(&match news {
+                1 => "New on GitHub: 1 translation".to_string(),
+                n => format!("New on GitHub: {n} translations"),
+            });
+            of.newer.replace(newer);
+            of.banner.set_revealed(news > 0);
+        });
+    }
+
+    /// Show which there are, to choose from.
+    fn ask_update(&self) {
+        let list = gtk::ListBox::builder().css_classes(["boxed-list"]).selection_mode(gtk::SelectionMode::None).build();
+        let mut checks = Vec::new();
+        for (file, title, have) in self.newer.borrow().iter() {
+            let (said, wanted) = offered(*have);
+            let check = gtk::CheckButton::builder().active(wanted).valign(gtk::Align::Center).build();
+            let row = adw::ActionRow::builder().title(escape(title)).subtitle(said).activatable_widget(&check).build();
+            row.add_prefix(&check);
+            list.append(&row);
+            checks.push((file.clone(), check));
+        }
+        let alert = adw::AlertDialog::new(Some("Update our translations?"), Some("They come from Triveṇī's page on GitHub. Your notes stay."));
+        alert.set_extra_child(Some(&list));
+        alert.add_responses(&[("cancel", "Cancel"), ("update", "Update")]);
+        alert.set_response_appearance("update", adw::ResponseAppearance::Suggested);
+        alert.set_default_response(Some("update"));
+        alert.set_close_response("cancel");
+        let of = self.clone();
+        glib::spawn_future_local(async move {
+            if alert.choose_future(Some(&of.dialog)).await != "update" {
+                return;
+            }
+            let files: Vec<String> = checks.into_iter().filter(|(_, c)| c.is_active()).map(|(f, _)| f).collect();
+            if !files.is_empty() {
+                of.update(files).await;
+            }
+        });
+    }
+
+    async fn update(&self, files: Vec<String>) {
+        self.banner.set_sensitive(false);
+        let mut args = vec!["ours", "--texts"];
+        args.extend(files.iter().map(String::as_str));
+        let done = super::downloads::run(&args, None, |_, _| {}).await;
+        self.banner.set_sensitive(true);
+        let Some(ui) = self.ui.upgrade() else { return };
+        match done {
+            Err(e) => self.warn("The translations did not come", &format!("{e}
+
+Yours are as they were.")),
+            Ok(answer) => {
+                let (found, wrong) = look(&ui, &answer.files);
+                for file in &answer.files {
+                    let _ = std::fs::remove_file(file);
+                }
+                if found.is_empty() {
+                    self.warn("Nothing was updated", &wrong.join("\n"));
+                } else {
+                    self.take_in(found, "updated", &wrong.join("\n"));
+                }
+                self.look_for_newer();
+            }
+        }
+    }
+
     fn choose_import(&self) {
         let filters = gio::ListStore::new::<gtk::FileFilter>();
         filters.append(&filter("Translations", &["*.json", "*.sqlite"]));
@@ -171,7 +276,7 @@ impl Manager {
         }
         let replaced: Vec<&str> = found.iter().filter(|f| f.replaces).map(|f| f.title.as_str()).collect();
         if replaced.is_empty() {
-            return self.take_in(found, &wrong);
+            return self.take_in(found, "imported", &wrong);
         }
         let alert = adw::AlertDialog::new(
             Some(&format!("Replace {}?", texts(replaced.len()))),
@@ -183,22 +288,22 @@ impl Manager {
         let of = self.clone();
         glib::spawn_future_local(async move {
             if alert.choose_future(Some(&of.dialog)).await == "replace" {
-                of.take_in(found, &wrong);
+                of.take_in(found, "imported", &wrong);
             }
         });
     }
 
-    fn take_in(&self, found: Vec<Found>, wrong: &str) {
+    fn take_in(&self, found: Vec<Found>, done: &str, wrong: &str) {
         let Some(ui) = self.ui.upgrade() else { return };
         let files: Vec<String> = found.iter().map(|f| f.text.file.clone()).collect();
         match ui.store.take_in(found) {
-            Ok(()) => self.say(&format!("{} imported", texts(files.len()))),
-            Err(e) => return self.warn("Nothing was imported", &e),
+            Ok(()) => self.say(&format!("{} {done}", texts(files.len()))),
+            Err(e) => return self.warn(&format!("Nothing was {done}"), &e),
         }
         ui.translated(&files, true);
         self.fill();
         if !wrong.is_empty() {
-            self.warn("Not all was imported", wrong);
+            self.warn(&format!("Not all was {done}"), wrong);
         }
     }
 

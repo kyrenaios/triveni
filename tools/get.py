@@ -9,6 +9,8 @@ has to fetch from its source.
     get.py refresh [SOURCE]  make those anew that our corrections have changed
     get.py update            take in the library of this release, where that at
                              hand is older; what was downloaded from a source stays
+    get.py ours              which of our translations GitHub has newer than here
+    get.py ours --texts A B  fetch these of them, for the program to take in
 
 It writes one JSON object to a line: {"what", "at", "of"} as it goes on, then
 {"done"} or {"error"}. What was fetched stays in DATA/downloads, so that it goes
@@ -42,6 +44,8 @@ HERE = pathlib.Path(__file__).resolve().parent
 SHARE = HERE.parent
 AGENT = "triveni (a reader of Sanskrit texts)"
 RAW = "https://raw.githubusercontent.com/dharmamitra"
+# Our translations as they are today, which may be newer than the program
+OURS = "https://raw.githubusercontent.com/kyrenaios/triveni/main/translations/"
 ENDED = threading.Event()
 # Name, home page, and why it does not come with Triveni
 SOURCES = {
@@ -352,6 +356,42 @@ class Sources:
                 fetch_big(release["at"] + file, place, release["files"][file], what)
 
 
+def our_sums():
+    """The sums of our translations here, each as the file it would be."""
+    path = pathlib.Path(os.environ.get("TRIVENI_TRANSLATIONS") or data() / "translations.sqlite")
+    if not path.exists():
+        return {}
+    texts = collections.defaultdict(list)
+    db = sqlite3.connect(f"file:{urllib.parse.quote(str(path))}?mode=ro", uri=True)
+    for file, segs, en, model, prompt, at in db.execute("SELECT file, segs, en, model, prompt, at FROM units ORDER BY file, n"):
+        texts[file].append(json.dumps({"segs": segs.split("\n"), "en": en, "model": model, "prompt": prompt, "translated_at": at}, ensure_ascii=False))
+    db.close()
+    return {file: hashlib.sha256(("[\n" + ",\n".join(lines) + "\n]\n").encode()).hexdigest() for file, lines in texts.items()}
+
+
+def ours(wanted):
+    """What GitHub has of our translations that is not here; or fetch some of it."""
+    at = os.environ.get("TRIVENI_OURS") or OURS
+    with reach(at + "published.json") as answer:
+        known = json.loads(answer.read(1 << 20))
+    here = our_sums()
+    if not wanted:
+        # "changed" is a copy that we never published: its user's own
+        have = {n: "none" if n not in here else "older" if here[n] in k["before"] else "changed" for n, k in known.items() if here.get(n) != k["sha256"]}
+        say(done=True, ours=[{"file": n, "have": h} for n, h in have.items()])
+        return
+    folder = data() / "downloads/ours"
+    folder.mkdir(parents=True, exist_ok=True)
+    files = []
+    for name in wanted:
+        if "/" in name or not name.startswith("SA_") or name not in known:
+            raise RuntimeError(f"there is no translation of {name}")
+        path = folder / f"{name}.json"
+        fetch_big(at + urllib.parse.quote(path.name), path, known[name], "Our translations")
+        files.append(str(path))
+    say(done=True, files=files)
+
+
 def stop(*_):
     ENDED.set()
     # What it runs is ended with it, and the library stays as it was
@@ -361,12 +401,15 @@ def stop(*_):
 def main():
     signal.signal(signal.SIGTERM, stop)
     p = argparse.ArgumentParser()
-    p.add_argument("do", choices=["start", "list", "add", "remove", "refresh", "update"])
+    p.add_argument("do", choices=["start", "list", "add", "remove", "refresh", "update", "ours"])
     p.add_argument("source", nargs="?", choices=list(SOURCES))
+    p.add_argument("--texts", nargs="+", default=[])
     a = p.parse_args()
     if a.do in ("add", "remove") and not a.source:
         p.error("which source?")
     try:
+        if a.do == "ours":
+            return ours(a.texts)
         sources = Sources()
         if a.do == "list":
             release = sources.downloads["release"]

@@ -26,10 +26,30 @@ pub struct Source {
 pub enum Said {
     /// What it does, and how far it is, from 0 to 1, if that is known.
     Doing(String, Option<f64>),
-    /// The sources, if they were asked for, and the bytes of a newer library to
-    /// take in; 0 if there is none.
-    Done(Vec<Source>, u64),
+    Done(Answer),
     Failed(String),
+}
+
+/// What was asked for.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Answer {
+    pub sources: Vec<Source>,
+    /// The bytes of a newer library to take in; 0 if there is none.
+    pub update: u64,
+    /// Our translations that are newer on GitHub: the text, and what is here.
+    pub ours: Vec<(String, Have)>,
+    /// Those of them that were fetched.
+    pub files: Vec<PathBuf>,
+}
+
+/// What there is here of a translation of ours that is not as on GitHub.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Have {
+    Nothing,
+    /// One that we published before.
+    Older,
+    /// One that we never published, so that the user has made it.
+    Changed,
 }
 
 /// The folder that has the tools, our corrections and the lists: where it was
@@ -71,7 +91,16 @@ pub fn read(line: &str) -> Option<Said> {
             kept: number(s, "kept"),
             behind: number(s, "behind"),
         });
-        return Some(Said::Done(sources.collect(), v["update"].as_u64().unwrap_or_default()));
+        let ours = v["ours"].as_array().into_iter().flatten().map(|o| {
+            let have = match o["have"].as_str() {
+                Some("none") => Have::Nothing,
+                Some("older") => Have::Older,
+                _ => Have::Changed,
+            };
+            (text(o, "file"), have)
+        });
+        let files = v["files"].as_array().into_iter().flatten().filter_map(|f| f.as_str()).map(PathBuf::from);
+        return Some(Said::Done(Answer { sources: sources.collect(), update: number(&v, "update"), ours: ours.collect(), files: files.collect() }));
     }
     let (at, of) = (v["at"].as_f64()?, v["of"].as_f64()?);
     Some(Said::Doing(v["what"].as_str()?.into(), (of > 0.0).then(|| (at / of).clamp(0.0, 1.0))))
@@ -99,13 +128,21 @@ mod tests {
     use super::*;
 
     #[test]
+    fn newer_translations_are_understood() {
+        let Some(Said::Done(a)) = read(r#"{"done": true, "ours": [{"file": "SA_a", "have": "older"}, {"file": "SA_b", "have": "none"}, {"file": "SA_c", "have": "changed"}]}"#) else { panic!() };
+        assert_eq!(a.ours, [("SA_a".into(), Have::Older), ("SA_b".into(), Have::Nothing), ("SA_c".into(), Have::Changed)]);
+        let Some(Said::Done(a)) = read(r#"{"done": true, "files": ["/x/SA_a.json"]}"#) else { panic!() };
+        assert_eq!(a.files, [PathBuf::from("/x/SA_a.json")]);
+    }
+
+    #[test]
     fn the_lines_are_understood() {
         assert_eq!(read(r#"{"what": "Downloading", "at": 5, "of": 20}"#), Some(Said::Doing("Downloading".into(), Some(0.25))));
         assert_eq!(read(r#"{"what": "Checking", "at": 0, "of": 0}"#), Some(Said::Doing("Checking".into(), None)));
         assert_eq!(read(r#"{"error": "no"}"#), Some(Said::Failed("no".into())));
-        assert_eq!(read(r#"{"done": true}"#), Some(Said::Done(vec![], 0)));
+        assert_eq!(read(r#"{"done": true}"#), Some(Said::Done(Answer::default())));
         assert_eq!(read("Traceback"), None);
-        let Some(Said::Done(all, 7)) = read(r#"{"done": true, "update": 7, "sources": [{"key": "dsbc", "texts": 253, "here": 2, "size": 24000000}]}"#) else { panic!() };
+        let Some(Said::Done(Answer { sources: all, update: 7, .. })) = read(r#"{"done": true, "update": 7, "sources": [{"key": "dsbc", "texts": 253, "here": 2, "size": 24000000}]}"#) else { panic!() };
         assert_eq!((all[0].key.as_str(), all[0].texts, all[0].here, size(all[0].size)), ("dsbc", 253, 2, "24 MB".to_string()));
     }
 

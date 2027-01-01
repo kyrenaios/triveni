@@ -10,7 +10,7 @@ use std::path::Path;
 use std::rc::{Rc, Weak};
 use std::time::Duration;
 use triveni::markup::escape;
-use triveni::sources::{self, Said, Source, size};
+use triveni::sources::{self, Answer, Said, Source, size};
 use triveni::{ours, store};
 
 /// What is under way: one thing at a time.
@@ -32,7 +32,7 @@ pub fn behind(ui: &Ui) -> bool {
 }
 
 /// Run get.py, and call `heard` with what it says on the way.
-async fn run(args: &[&str], work: Option<&Work>, heard: impl Fn(&str, Option<f64>)) -> Result<(Vec<Source>, u64), String> {
+pub async fn run(args: &[&str], work: Option<&Work>, heard: impl Fn(&str, Option<f64>)) -> Result<Answer, String> {
     let share = sources::share().ok_or("the tools of Triveṇī are not where it was installed")?;
     let mut command: Vec<OsString> = vec!["python3".into(), "-B".into(), share.join("tools/get.py").into()];
     command.extend(args.iter().map(OsString::from));
@@ -46,7 +46,7 @@ async fn run(args: &[&str], work: Option<&Work>, heard: impl Fn(&str, Option<f64
     while let Ok(Some(line)) = lines.read_line_utf8_future(glib::Priority::DEFAULT).await.map(|l| l.map(|l| l.to_string())) {
         match sources::read(&line) {
             Some(Said::Doing(what, share)) => heard(&what, share),
-            Some(Said::Done(sources, newer)) => end = Ok((sources, newer)),
+            Some(Said::Done(answer)) => end = Ok(answer),
             Some(Said::Failed(e)) => end = Err(e),
             None => {}
         }
@@ -113,7 +113,7 @@ impl Page {
         let of = self.clone();
         glib::spawn_future_local(async move {
             match run(&["list"], None, |_, _| {}).await {
-                Ok((sources, newer)) => of.show(&sources, newer),
+                Ok(answer) => of.show(&answer.sources, answer.update),
                 Err(e) => of.show_error(&e),
             }
         });

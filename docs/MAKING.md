@@ -50,6 +50,11 @@ without. Import and export them, one text or all, with the pen below the list of
 texts (Ctrl+Shift+T), or take files in with `triveni --import FILE...`. Ours are
 shown in place of DharmaNexus's; rows that ours lacks still have DharmaNexus's.
 
+To publish a translation, or a correction to one, commit `translations/TEXT.json`, run
+`tools/ours.py`, and commit the `translations/published.json` that it writes. Every
+Triveṇī looks at that list on GitHub's main branch and offers what is newer, without
+a release. A text that is not finished stays out of git.
+
 `tools/headers.py` takes Muktabodha's catalogue cards off its texts, and
 `tools/titles.py` has Gemini put titles with English in them into Sanskrit.
 
