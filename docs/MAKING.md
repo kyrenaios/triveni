@@ -40,8 +40,13 @@ what it finds goes to `translations/words/` with the reasons in a log beside it.
 
 `tools/translate.py` translates a text from the Sanskrit alone, 40 rows at a
 time, through `agy`; it can be stopped and run again. The results are in
-`translations/`, and `tools/review.py` has Gemini go over them again. Corrections to the analysis of words go in `translations/words/`,
-and `tools/library.py LIBRARY --update TEXT` takes those in.
+`translations/`, and `tools/review.py` has Gemini go over them again. Corrections to
+the analysis of words go in `translations/words/`, and `tools/library.py LIBRARY
+--update TEXT` takes those in.
+
+The Vajracchedikā and the Vimalakīrtinirdeśa are whole. The Aṣṭasāhasrikā has its
+first 640 rows of 3,607 and has not been gone over: `make install` leaves it out
+(`NOT_YET`), and `triveni --import translations/SA_K05_bsu049_u.json` takes it in.
 
 The app keeps the translations in a database of its own,
 `~/.local/share/triveni/translations.sqlite`, which the library can be made again
