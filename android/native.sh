@@ -20,8 +20,9 @@ cargo run --locked -q --features bindgen --bin uniffi-bindgen -- generate --no-f
 	--library target/debug/libtriveni_android.so --language kotlin --out-dir $app/generated/kotlin
 [ "$1" = tests ] && exit
 
-# Pages of 16 KB, which newer phones have
-RUSTFLAGS="-C link-arg=-Wl,-z,max-page-size=16384" \
+# Pages of 16 KB, which newer phones have, and nothing of where this was built
+root=$(cd ../.. && pwd)
+RUSTFLAGS="-C link-arg=-Wl,-z,max-page-size=16384 --remap-path-prefix=$root=triveni --remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}=cargo" \
 	cargo build --locked --release --target aarch64-linux-android --target x86_64-linux-android
 cp target/aarch64-linux-android/release/libtriveni_android.so $app/main/jniLibs/arm64-v8a/
 cp target/x86_64-linux-android/release/libtriveni_android.so $app/main/jniLibs/x86_64/
