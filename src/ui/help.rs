@@ -126,8 +126,9 @@ const PAGES: &[Page] = &[
             ),
             (
                 "Texts that you download",
-                "The Digital Sanskrit Buddhist Canon asks that its texts are not copied without permission, and for others nobody has given a licence. \
-                 Triveṇī does not pass these on: your computer fetches them from DharmaNexus, for your own study.",
+                "The works are ancient and free to all, but for these files or the printed editions behind them we found no licence. The Digital Sanskrit \
+                 Buddhist Canon also asks for permission before its files are copied; those that GRETIL has from it are under GRETIL’s licence and come with Triveṇī. \
+                 The others Triveṇī does not pass on: your computer fetches them from DharmaNexus, for your own study.",
             ),
             (
                 "Tibetan and Chinese",

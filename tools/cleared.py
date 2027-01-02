@@ -104,7 +104,8 @@ def main():
             terms = "CC BY-NC 4.0"  # All of them, by the notice of 3 July 2024 to the Indology list
         elif source == "sarit":
             terms = "CC BY-SA"  # Every header has it, in version 3.0 or 4.0
-        # The Digital Sanskrit Buddhist Canon asks that nobody copy it, whatever the age of the book
+        # The Digital Sanskrit Buddhist Canon gives no open licence for its files and asks for
+        # permission: what comes from it directly is left to each user, whatever the age of the book
         if not terms and source != "dsbc" and name not in LATER and printed and printed <= LAST_YEAR:
             terms = f"public domain: edition of {printed}"
         english = sorted((cache / "nexus/translations").glob(f"*~{name}.json.gz"))

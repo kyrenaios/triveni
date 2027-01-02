@@ -49,7 +49,7 @@ OURS = "https://raw.githubusercontent.com/kyrenaios/triveni/main/translations/"
 ENDED = threading.Event()
 # Name, home page, and why it does not come with Triveni
 SOURCES = {
-    "dsbc": ("Digital Sanskrit Buddhist Canon", "https://www.dsbcproject.org/", "It asks that its texts are not copied without permission."),
+    "dsbc": ("Digital Sanskrit Buddhist Canon", "https://www.dsbcproject.org/", "The works are old and free, but these files come with no open licence, and it asks for permission before they are copied."),
     "scans": ("Dharmamitra’s own scans", "https://github.com/dharmamitra/dharmanexus-sanskrit", "Newer editions, or none known, and no licence stated."),
     "harimoto": ("Kengo Harimoto’s e-texts", "https://github.com/dharmamitra/dharmanexus-sanskrit", "Newer editions, or none known, and no licence stated."),
     "gretil": ("GRETIL, the rest", "https://gretil.sub.uni-goettingen.de/", "Files for reference only, among them the critical Mahābhārata."),
