@@ -5,7 +5,7 @@ use super::rows::{Margins, Rows};
 use adw::prelude::*;
 use gtk::pango;
 use triveni::settings::{CARD_HEIGHT, CARD_WIDTH, COLUMN, COMPANION, LIBRARY, SHARE, SPACING, Settings};
-use triveni::theme::PALETTES;
+use triveni::theme::{self, PALETTES};
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::OnceLock;
@@ -101,8 +101,9 @@ fn swatches(ui: &Rc<Ui>) -> gtk::FlowBox {
         .min_children_per_line(2)
         .homogeneous(true)
         .build();
+    let following = (theme::FOLLOWING, "Solarized, follow system", None);
     let system = ("system", "Follow system", None);
-    for (id, name, palette) in PALETTES.iter().map(|p| (p.id, p.name, Some(p))).chain([system]) {
+    for (id, name, palette) in PALETTES.iter().map(|p| (p.id, p.name, Some(p))).chain([following, system]) {
         let face = gtk::Label::builder().use_markup(true).justify(gtk::Justification::Center).build();
         let sample = "<span size=\"18pt\">अ a</span>";
         let button = gtk::Button::builder().child(&face).css_classes(["swatch"]).build();
@@ -114,6 +115,18 @@ fn swatches(ui: &Rc<Ui>) -> gtk::FlowBox {
                 ));
                 let css = gtk::CssProvider::new();
                 css.load_from_string(&format!("button.{id} {{ background: {}; }}", p.page));
+                button.add_css_class(id);
+                gtk::style_context_add_provider_for_display(&button.display(), &css, gtk::STYLE_PROVIDER_PRIORITY_USER + 1);
+            }
+            // Both of its palettes, one over the other
+            None if id == theme::FOLLOWING => {
+                let [dark, light] = [true, false].map(|dark| theme::palette(id, dark).unwrap());
+                face.set_markup(&format!(
+                    "<span color=\"{}\">{sample}</span>  <span color=\"{}\">●</span><span color=\"{}\">●</span>\n<span color=\"{}\" size=\"small\">{name}</span>",
+                    dark.strong, dark.accent, dark.second, light.text
+                ));
+                let css = gtk::CssProvider::new();
+                css.load_from_string(&format!("button.{id} {{ background: linear-gradient(to bottom, {} 62%, {} 62%); }}", dark.page, light.page));
                 button.add_css_class(id);
                 gtk::style_context_add_provider_for_display(&button.display(), &css, gtk::STYLE_PROVIDER_PRIORITY_USER + 1);
             }

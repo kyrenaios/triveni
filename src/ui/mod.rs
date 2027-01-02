@@ -282,17 +282,25 @@ impl Ui {
     /// Apply the palette and the typefaces.
     pub fn restyle(&self) {
         let settings = self.settings.borrow();
-        adw::StyleManager::default().set_color_scheme(match theme::palette(&settings.palette) {
+        adw::StyleManager::default().set_color_scheme(match theme::palette(&settings.palette, true) {
+            _ if settings.palette == theme::FOLLOWING => adw::ColorScheme::Default,
             Some(p) if p.dark => adw::ColorScheme::ForceDark,
             Some(_) => adw::ColorScheme::ForceLight,
             None => adw::ColorScheme::Default,
         });
-        let now = (theme::css(&settings, !buttons()), ui_font(&settings));
+        let now = (theme::css(&settings, !buttons(), adw::StyleManager::default().is_dark()), ui_font(&settings));
         self.css.load_from_string(&now.0);
         if let Some(s) = gtk::Settings::default() {
             s.set_gtk_font_name(Some(&now.1));
         }
         self.styled.replace(now);
+    }
+
+    /// The system turned dark or light.
+    pub fn follow(&self) {
+        if self.settings.borrow().palette == theme::FOLLOWING {
+            self.restyle();
+        }
     }
 
     /// Apply the widths.
@@ -310,7 +318,7 @@ impl Ui {
         change(&mut self.settings.borrow_mut());
         self.settings.borrow().save();
         // A new style sheet is work for every widget there is
-        let css = theme::css(&self.settings.borrow(), !buttons());
+        let css = theme::css(&self.settings.borrow(), !buttons(), adw::StyleManager::default().is_dark());
         if *self.styled.borrow() != (css, ui_font(&self.settings.borrow())) {
             self.restyle();
         }

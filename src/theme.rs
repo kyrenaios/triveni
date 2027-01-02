@@ -25,14 +25,23 @@ pub const PALETTES: &[Palette] = &[
     Palette { id: "gruvbox", name: "Gruvbox", dark: true, page: "#282828", pane: "#32302f", raised: "#45403d", text: "#ebdbb2", strong: "#fbf1c7", accent: "#8ec07c", on_accent: "#282828", second: "#fabd2f" },
 ];
 
-/// The palette called `id`; none to follow the system.
-pub fn palette(id: &str) -> Option<&'static Palette> {
+/// Solarized, dark or light as the system is.
+pub const FOLLOWING: &str = "solarized";
+
+/// The palette called `id`, on a system that is `dark` or not; none for the
+/// system's own colours.
+pub fn palette(id: &str, dark: bool) -> Option<&'static Palette> {
+    let id = match id {
+        FOLLOWING if dark => "solarized-dark",
+        FOLLOWING => "solarized-light",
+        _ => id,
+    };
     PALETTES.iter().find(|p| p.id == id)
 }
 
 /// The colour of what is marked in a text, as #rrggbb.
 pub fn mark(id: &str, dark: bool) -> &'static str {
-    match palette(id) {
+    match palette(id, dark) {
         Some(p) => p.second,
         None if dark => "#e5b567",
         None => "#8a5a00",
@@ -41,7 +50,7 @@ pub fn mark(id: &str, dark: bool) -> &'static str {
 
 /// The colour of the reader's own marks.
 pub fn accent(id: &str, dark: bool) -> &'static str {
-    match palette(id) {
+    match palette(id, dark) {
         Some(p) => p.accent,
         None if dark => "#78aeed",
         None => "#1c71d8",
@@ -61,9 +70,10 @@ pub fn font_dpi(xft: f64, scale: Option<&str>) -> f64 {
 }
 
 /// The style sheet. `tiled`: the window manager draws the borders, square.
-pub fn css(s: &Settings, tiled: bool) -> String {
+/// `dark`: as the system is now.
+pub fn css(s: &Settings, tiled: bool, dark: bool) -> String {
     let mut css = String::new();
-    let second = match palette(&s.palette) {
+    let second = match palette(&s.palette, dark) {
         Some(p) => {
             css.push_str(&format!(
                 ":root {{
@@ -188,6 +198,16 @@ progressbar.thin trough, progressbar.thin progress { min-height: 3px; }
 mod tests {
     use super::*;
 
+    #[test]
+    fn solarized_follows_the_system() {
+        let s = Settings { palette: FOLLOWING.into(), ..Default::default() };
+        for (dark, id) in [(true, "solarized-dark"), (false, "solarized-light")] {
+            let same = Settings { palette: id.into(), ..Default::default() };
+            assert_eq!(css(&s, true, dark), css(&same, true, !dark), "{id}");
+            assert_eq!(mark(FOLLOWING, dark), mark(id, !dark));
+        }
+    }
+
     fn luminance(hex: &str) -> f64 {
         let channel = |i: usize| {
             let v = u8::from_str_radix(&hex[i..i + 2], 16).unwrap() as f64 / 255.0;
@@ -223,6 +243,6 @@ mod tests {
     #[test]
     fn a_family_cannot_break_out_of_the_style_sheet() {
         let s = Settings { roman: "X\"; } * { color: red".into(), ..Default::default() };
-        assert!(css(&s, true).contains("font-family: \"X; } * { color: red\";"));
+        assert!(css(&s, true, true).contains("font-family: \"X; } * { color: red\";"));
     }
 }
