@@ -50,6 +50,12 @@ def main():
             db.execute("DELETE FROM works WHERE id = ?", (work,))
     db.execute("DROP TABLE IF EXISTS made")
     db.commit()
+    # The English of the Ramayana is a later revision, and not in HUMAN: see tools/ramayana.py
+    for name, work in there.items():
+        if name == "itihasa_ramayana":
+            db.execute("DELETE FROM versions WHERE work = ?", (work,))
+            db.execute("DELETE FROM bodies WHERE work = ?", (work,))
+    db.commit()
     # Without the newer printed translations
     newer = sorted({f for f, by in db.execute("SELECT file, by FROM versions v JOIN works w ON w.id = v.work WHERE kind = 'human'") if f in terms and not library.is_old(by)})
     db.close()
@@ -57,7 +63,7 @@ def main():
     db = sqlite3.connect(whole)
     for name, work, about in db.execute("SELECT file, id, about FROM works").fetchall():
         about = json.loads(about)
-        about["terms"] = terms[name][2] if name in terms else "public domain: M. N. Dutt’s edition of 1891–1894"
+        about["terms"] = terms[name][2] if name in terms else "public domain: an ancient text, in an edition that the source does not name"
         db.execute("UPDATE works SET about = ? WHERE id = ?", (json.dumps(about, ensure_ascii=False), work))
         db.execute("INSERT OR REPLACE INTO made VALUES (?,?)", (name, library.fixes(name)))
     db.execute("INSERT OR REPLACE INTO meta VALUES ('release', ?)", (a.tag,))

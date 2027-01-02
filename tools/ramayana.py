@@ -1,5 +1,7 @@
-"""The Ramayana with M. N. Dutt's English, from the Itihasa corpus: another
-recension than the critical edition, so a text of its own."""
+"""The Ramayana of the Itihasa corpus: another recension than the critical
+edition, so a text of its own. Its English goes back to M. N. Dutt's, but it is
+not in his words of 1891-1894: somebody revised it for the modern edition that
+the corpus was scanned from, which it does not name."""
 
 import json
 import re
@@ -26,8 +28,8 @@ def add(db, cache, work, shelf, pack):
     volumes = json.loads((cache / "ramayana.json").read_text())
     chapters = [c for v in volumes.values() for c in v]
     about = {
-        "title": "Rāmāyaṇa, with Dutt’s English", "author": "Vālmīki", "source": "Itihāsa (Aralikatte et al., 2021)",
-        "edition": "The text printed with the translation of M. N. Dutt, Calcutta 1891–1894", "link": "https://github.com/rahular/itihasa",
+        "title": "Rāmāyaṇa (vulgate text)", "author": "Vālmīki", "source": "Itihāsa (Aralikatte et al., 2021)",
+        "edition": "Not named by Itihāsa: a modern one in four volumes, Sanskrit and English side by side", "link": "https://github.com/rahular/itihasa",
         "summary": "The vulgate text verse by verse. Its verses are numbered otherwise than in the critical edition.",
     }
     book, last, n, rows = 0, 0, 0, 0
@@ -46,5 +48,5 @@ def add(db, cache, work, shelf, pack):
         n += 1
         rows += len(shown)
     db.execute("INSERT INTO works VALUES (?,?,?,?,?,?,?,?,?,?)", (work, "itihasa_ramayana", shelf, "Rāmāyaṇa", about["author"], about["title"], rows, 1, 0, json.dumps(about, ensure_ascii=False)))
-    db.execute("INSERT INTO versions VALUES (?,?,?,?,?,?,?,?)", (work, 1, "en", "English, M. N. Dutt", "M. N. Dutt, 1891–1894", "human", 1.0, '{"kind": "human"}'))
+    db.execute("INSERT INTO versions VALUES (?,?,?,?,?,?,?,?)", (work, 1, "en", "English, after M. N. Dutt", "after M. N. Dutt, in a later revision by a hand not named", "human", 1.0, '{"kind": "human"}'))
     return rows

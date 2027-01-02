@@ -136,8 +136,8 @@ const PAGES: &[Page] = &[
             ),
             (
                 "English in print",
-                "By the people named at each, of 1930 or before: <a href=\"https://github.com/dharmamitra/mitrasamgraha-dataset\">Mitrasaṃgraha</a>, \
-                 and M. N. Dutt’s Rāmāyaṇa from <a href=\"https://github.com/rahular/itihasa\">Itihāsa</a>. Newer ones can be downloaded.",
+                "By the people named at each, of 1930 or before: <a href=\"https://github.com/dharmamitra/mitrasamgraha-dataset\">Mitrasaṃgraha</a>. Newer ones can be downloaded. \
+                 The vulgate Rāmāyaṇa is from <a href=\"https://github.com/rahular/itihasa\">Itihāsa</a>.",
             ),
             (
                 "Dictionary",
