@@ -2,12 +2,12 @@
  "nexus": "3a09c2fdcf3895ed8f7aa938c7b8599e40614016",
  "mitrasamgraha": "a792673ced11e4cf73a6cccfdedae6b09c3f4e09",
  "release": {
-  "tag": "texts-2",
-  "at": "https://github.com/kyrenaios/triveni/releases/download/texts-2/",
+  "tag": "texts-3",
+  "at": "https://github.com/kyrenaios/triveni/releases/download/texts-3/",
   "files": {
    "library.sqlite": {
-    "size": 1083297792,
-    "sha256": "c7a21939b4c6812837aac158d9f0e794415c5f4e76049f16d507f33bc34ed9b9"
+    "size": 1081040896,
+    "sha256": "748ae05424af42e5b5e18e92f4fdbb444f445f1ac05455f2d0dd57c7d4f25b9c"
    },
    "dictionary.sqlite": {
     "size": 35860480,
@@ -15,17 +15,17 @@
    },
    "parallels.zip": {
     "size": 12801699,
-    "sha256": "4695a4dfe1f5bbfc6381acdce5df23d2ab05defb1390fe77e6ffe21ee41e47fa"
+    "sha256": "68aebe82cf7dd9c3e84edb66177140f1b0579c6d2a5a8f8356d41a5e6ee92fa6"
    }
   }
  },
  "newer": [
-  "SA_GK19_asvbc_1u",
   "SA_GK19_kakumspu",
   "SA_GK19_meghdk_u",
   "SA_GP12_agp_bi_u",
   "SA_GSD37_apastd_u",
   "SA_GSP33_vacbhamu",
+  "SA_GV05_chupsau",
   "SA_K10_vimkn_u",
   "SA_T04_bsa047",
   "SA_T04_tatpa",
@@ -105,9 +105,6 @@
   ],
   "SA_GK19_ragh": [
    "train/cc-by-sa/GK19ragh.tsv"
-  ],
-  "SA_GK19_asvbc_1u": [
-   "val/GK19asvbc_val.tsv"
   ],
   "SA_GP10_bhp": [
    "test/GP10bhp_test.tsv",
@@ -200,6 +197,9 @@
    "test/GV01rvh_test.tsv",
    "train/cc-by-sa/GV01rvh_train.tsv",
    "val/GV01rvh_val.tsv"
+  ],
+  "SA_GV05_chupsau": [
+   "train/cc-by-sa/GV05chupsau.tsv"
   ],
   "SA_GV_kyajurvedu": [
    "train/cc-by-sa/GVKyajurvedu.tsv"

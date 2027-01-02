@@ -90,6 +90,10 @@ HUMAN = [
 ]
 
 
+# Texts whose translator was given wrongly before texts-3: a library that has them
+# from before takes them in anew
+CREDITED = {"SA_GK19_asvbc_1u", "SA_GV01_rvh1-10u", "SA_GV05_chupsau", "SA_T06_sthtvbh", "SA_K10_vimkn_u", "itihasa_ramayana"}
+
 # Those translators whose books are old, though the list has no year
 OLD = {"H. H. Wilson", "Speyer"}
 
@@ -109,6 +113,8 @@ def fixes(name):
         file = HERE.parent / f"translations/{kind}/{name}.json"
         if file.exists():
             all_.update(kind.encode() + file.read_bytes())
+    if name in CREDITED:
+        all_.update(b"credits of texts-3")
     return all_.hexdigest()[:16]
 
 
