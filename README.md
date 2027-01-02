@@ -121,6 +121,9 @@ Notes and saved questions are in `~/.local/share/triveni/notes.sqlite`: back it 
   background, or takes it from a file
 - Notes, and questions to Gemini or Claude with your own API key
 
+To install it, add the F-Droid repository `https://asva.dev/fdroid/repo`, which also
+brings the updates, or take the APK from the [releases](https://github.com/kyrenaios/triveni/releases).
+
 It does not fetch further texts from their sources, as the program on the computer does.
 
 To build it you need the Android SDK and NDK, Gradle, a JDK, and the Rust targets
