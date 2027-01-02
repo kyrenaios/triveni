@@ -6,6 +6,7 @@ use super::{Ui, grip};
 use adw::prelude::*;
 use gtk::glib;
 use std::ops::Range;
+use triveni::lookup::{across, margin};
 use triveni::markup::{self, escape};
 use triveni::notes::{self, Place, Spot};
 use triveni::script;
@@ -434,28 +435,6 @@ pub fn quoted(ui: &Ui, page: &Page, side: &str, quote: &str) -> gtk::Label {
     label(quote, &[cell(&Cell::Text(String::new()), lang, false).0[0], "strong"])
 }
 
-/// The words at these places that `chosen` touches, by their numbers.
-pub fn touched(words: &[Range<usize>], chosen: &Range<usize>) -> Option<Range<usize>> {
-    let meets = |w: &Range<usize>| w.start < chosen.end && chosen.start < w.end;
-    // A letter that two words share does not choose both of them
-    let own = |i: usize| {
-        let before = if i > 0 { words[i - 1].end } else { 0 };
-        let after = words.get(i + 1).map_or(usize::MAX, |w| w.start);
-        words[i].start.max(before)..words[i].end.min(after)
-    };
-    let all: Vec<usize> = (0..words.len()).filter(|&i| meets(&words[i])).collect();
-    let mut hit = all.iter().filter(|&&i| own(i).is_empty() || meets(&own(i))).peekable();
-    let hit: Vec<usize> = if hit.peek().is_some() { hit.copied().collect() } else { all };
-    Some(*hit.first()?..hit.last()? + 1)
-}
-
-/// From characters of one form of a text to those of another that has the
-/// same words, by the places of the words.
-fn across(from: &[Range<usize>], to: &[Range<usize>], chosen: &Range<usize>) -> Option<Range<usize>> {
-    let words = touched(from, chosen)?;
-    Some(to.get(words.start)?.start..to.get(words.end - 1)?.end)
-}
-
 /// The characters of the text of a row that are at these on the screen.
 fn in_text(ui: &Ui, shown: &gtk::Label, row: usize, side: &str, chosen: Range<usize>) -> Option<Range<usize>> {
     let page = ui.page.borrow().clone()?;
@@ -485,13 +464,6 @@ pub fn chosen(ui: &Ui, shown: &gtk::Label, row: usize, side: &str) -> Option<Spo
         None if !notes::text(&page, row, side).is_empty() => Some(Spot::lines(row, row)),
         None => None,
     }
-}
-
-/// The number shown in the margin: of verses, the last part of it but for the
-/// first row.
-fn margin(page: &Page, index: usize) -> String {
-    let whole = &page.rows[index].reference;
-    if page.verse && index > 0 { whole.rsplit('.').next().unwrap_or(whole).into() } else { whole.clone() }
 }
 
 /// Show the page again as it is now chosen, at the same place.
@@ -757,7 +729,11 @@ fn row(ui: &Rc<Ui>, page: &Rc<Page>, i: usize, order: &[Option<usize>]) -> gtk::
             Cell::Above => text.set_tooltip_text(Some("Part of the passage above")),
             _ => {}
         }
-        super::dictionary::watch(ui, &text, super::dictionary::Words::No, Some((i, version.name.clone())));
+        let words = match page.cells[v][i] {
+            Cell::Tibetan { .. } => super::dictionary::Words::Tibetan(page.clone(), v, i, wylie),
+            _ => super::dictionary::Words::No,
+        };
+        super::dictionary::watch(ui, &text, words, Some((i, version.name.clone())));
         follow(ui, &text, i, version.name.clone());
         row.append(&text);
         texts.push(Shown { label: text, side: version.name.clone(), by, markup, marks: RefCell::default(), looks: RefCell::default() });
@@ -779,20 +755,6 @@ mod tests {
         assert_eq!(places(1400, 1000, 0.5, 2), (200, 1200, 200 + BEFORE + (1000 - BEFORE - AFTER) / 2));
         assert_eq!(places(800, 1000, 0.5, 3).0, 0);
         assert_eq!(places(800, 1000, 0.5, 3).1, 800);
-    }
-
-    #[test]
-    fn a_choice_goes_from_one_script_to_the_other() {
-        let text = "sarvair arhadbhir eva // 3 //";
-        let (shown, there) = script::written(text, true);
-        let here = markup::word_ranges(text);
-        let at = shown.chars().position(|c| c == 'ह').unwrap();
-        assert_eq!(across(&there, &here, &(at..at + 1)), Some(8..17));
-        let back = across(&here, &there, &(8..17)).unwrap();
-        assert_eq!(shown.chars().skip(back.start).take(back.len()).collect::<String>(), "रर्हद्भिरे");
-        // Up to the letter that both have, and that letter alone
-        assert_eq!(touched(&there, &(0..there[0].end)), Some(0..1));
-        assert_eq!(touched(&there, &(there[1].start..there[0].end)), Some(0..2));
     }
 
     #[test]

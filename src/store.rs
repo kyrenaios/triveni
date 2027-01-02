@@ -7,7 +7,7 @@ use serde_json::Value;
 use std::cell::RefCell;
 use std::io::Read;
 use std::path::{Path, PathBuf};
-use std::rc::Rc;
+use std::sync::Arc;
 
 /// A text, as the lists show it.
 #[derive(Debug, Clone, PartialEq)]
@@ -59,6 +59,20 @@ pub struct Version {
     pub kind: Kind,
     /// The share of the rows it has something for.
     pub filled: f64,
+}
+
+impl Version {
+    /// Who made it and how, for the reader.
+    pub fn origin(&self) -> String {
+        match (self.lang.as_str(), self.kind) {
+            (_, Kind::Ours) => format!("Translated by AI ({}) from this Sanskrit alone. Not reviewed.", self.by),
+            (_, Kind::Nexus) if self.by.contains("icl") => format!("Translated by AI ({}) from the Sanskrit, with the Tibetan and Chinese or other translations in view, for DharmaNexus. Not reviewed.", self.by),
+            (_, Kind::Nexus) => format!("Translated by AI ({}) from the Sanskrit, for DharmaNexus. Not reviewed.", self.by),
+            (_, Kind::Human) => format!("{} Matched to these rows by a program, from Mitrasaṃgraha.", if self.by.is_empty() { "A printed translation.".into() } else { format!("{}.", self.by.trim_end_matches('.')) }),
+            ("bo", _) => "From the Derge canon. Matched by a program: MITRA-parallel, CC BY-NC-SA 4.0.".into(),
+            _ => format!("{}. Matched by a program: MITRA-parallel, CC BY-NC-SA 4.0.", self.by),
+        }
+    }
 }
 
 /// What a version has for a row.
@@ -256,7 +270,7 @@ pub struct Store {
     pub db: Connection,
     pub ours: Ours,
     /// The text read last.
-    placed: RefCell<Option<(String, Rc<Placed>)>>,
+    placed: RefCell<Option<(String, Arc<Placed>)>>,
 }
 
 /// The number of a segment, "12" or "3_4", so that they sort as in the text.
@@ -337,9 +351,14 @@ fn work(r: &rusqlite::Row) -> rusqlite::Result<Work> {
 
 impl Store {
     pub fn open(path: &Path) -> rusqlite::Result<Store> {
+        Store::open_with(path, &crate::ours::default_path())
+    }
+
+    /// The library at `path`, with our translations at `ours`.
+    pub fn open_with(path: &Path, ours: &Path) -> rusqlite::Result<Store> {
         let db = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX)?;
         db.query_row("SELECT count(*) FROM shelves", [], |r| r.get::<_, i64>(0))?;
-        let ours = Ours::open(&crate::ours::default_path()).map_err(rusqlite::Error::InvalidParameterName)?;
+        let ours = Ours::open(ours).map_err(rusqlite::Error::InvalidParameterName)?;
         Ok(Store { db, ours, placed: RefCell::default() })
     }
 
@@ -354,14 +373,14 @@ impl Store {
     }
 
     /// Our translation by the pages of the library; none if there is none.
-    fn placed(&self, file: &str) -> Result<Option<Rc<Placed>>, String> {
+    fn placed(&self, file: &str) -> Result<Option<Arc<Placed>>, String> {
         if let Some((_, placed)) = self.placed.borrow().as_ref().filter(|(f, _)| f == file) {
             return Ok(Some(placed.clone()));
         }
         let Some(text) = self.ours.get(file)? else { return Ok(None) };
         let starts = self.starts(file)?;
         let mut cells = place(&text, &starts.concat()).into_iter();
-        let placed = Rc::new(starts.iter().map(|page| cells.by_ref().take(page.len()).collect()).collect::<Placed>());
+        let placed = Arc::new(starts.iter().map(|page| cells.by_ref().take(page.len()).collect()).collect::<Placed>());
         self.placed.replace(Some((file.into(), placed.clone())));
         Ok(Some(placed))
     }

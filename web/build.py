@@ -2,6 +2,7 @@
 """The data of triveni.asva.dev, from the library of the desktop app.
 
     build.py [--texts SITE] [--words WORDS] [file...]
+    build.py --tibetan [--words WORDS]       only the Tibetan dictionaries
 
 Writes into SITE (~/Development/triveni-web, github.com/kyrenaios/triveni-web,
 which also has the pages of the site) the catalogue and the texts, and into WORDS
@@ -14,12 +15,14 @@ for a trial: give other folders.
     SITE/data/pages/<id>/<n>.gz      the rows of a page
     WORDS/w/<id>/<n>.gz              the words of each row of it
     WORDS/d/<n>.gz, WORDS/d/index.json   Monier-Williams, in the order of the folded words
+    WORDS/t/<n>.gz, WORDS/t/words.gz     the Tibetan dictionaries, and which words they have
 
 Only the texts and translations listed in credits/ are written, with the credits
 given there. The databases in ~/.local/share/triveni are only read. Rows, grammar
 and dictionary entries must be as in the app, so a small Rust program (HELPER
 below) gets them from the app's own crate; it needs GTK 4 and libadwaita. The
-browser makes the Devanagari itself: check.mjs compares that with the app's.
+browser makes the Devanagari itself: check.mjs compares that with the app's. It
+finds the Tibetan words itself too, which check_tibetan.mjs compares.
 
 The library has the Ṛgveda of four translators under Griffith's name. They are
 told apart here by the dataset that it was made from, in ~/.cache/triveni/mitra.
@@ -72,7 +75,7 @@ FIRST = {
 HELPER = r"""
 use serde_json::{Value, json};
 use std::io::{BufRead, Write};
-use triveni::{dictionary, markup, script, store::{Cell, Kind, Store, default_path}};
+use triveni::{dictionary, markup, script, store::{Cell, Kind, Store, data_dir, default_path}, tibetan};
 
 fn main() {
     let out = std::io::stdout();
@@ -85,6 +88,16 @@ fn main() {
             assert!(found.under.is_none(), "{fold}");
             let entries: Vec<Value> = found.entries.iter().map(|e| json!([e.head, e.senses.iter().map(|s| markup::plain(s)).collect::<Vec<_>>()])).collect();
             writeln!(out, "{}", json!([fold, entries])).unwrap();
+        }
+        return;
+    }
+    // For check_tibetan.mjs: the words that each syllable of a line is in, and how they are said
+    if std::env::args().nth(1).as_deref() == Some("tibetan") {
+        let all = tibetan::Tibetan::open(&data_dir()).unwrap();
+        for line in std::io::stdin().lock().lines() {
+            let text = tibetan::syllables(&line.unwrap());
+            let words: Vec<Value> = (0..text.len()).map(|i| all.words(&text, i..i + 1).unwrap().iter().map(|m| json!([m.at.start, m.at.end, m.key, all.phonetics(&text, m.at.clone()).unwrap()])).collect()).collect();
+            writeln!(out, "{}", json!(words)).unwrap();
         }
         return;
     }
@@ -412,12 +425,48 @@ def dictionary(program, folder):
     return len(folds), len(firsts), size
 
 
+def tibetan(folder):
+    """The Tibetan dictionaries in files such as those of Monier-Williams: for a
+    word, [which dictionary, [[head, senses], ...]] of each that has it. What they
+    have is in words.gz: the first word of each file, the words that Hopkins or the
+    Mahavyutpatti have, and those that only 84000 has."""
+    shutil.rmtree(folder, ignore_errors=True)
+    folder.mkdir(parents=True)
+    found, common = {}, set()
+    # In the order in which the app shows them: SOURCES in src/tibetan.rs
+    for book, name in enumerate(("hopkins", "84000", "mahavyutpatti")):
+        with connect(f"{name}.sqlite") as db:
+            for key, head, senses in db.execute("SELECT key, head, senses FROM entries ORDER BY id"):
+                books = found.setdefault(key, [])
+                if not books or books[-1][0] != book:
+                    books.append([book, []])
+                books[-1][1].append([head, zlib.decompress(senses).decode().splitlines()])
+                if name != "84000":
+                    common.add(key)
+    keys = sorted(found)
+    firsts, part, weight, size = [], {}, 0, 0
+    for key in [*keys, None]:
+        if part and (key is None or weight > CHUNK * 3):
+            size += packed(folder / f"{len(firsts)}.gz", part)
+            firsts.append(next(iter(part)))
+            part, weight = {}, 0
+        if key is not None:
+            part[key] = found[key]
+            weight += len(json.dumps(found[key], ensure_ascii=False).encode())
+    size += packed(folder / "words.gz", {"firsts": firsts, "words": "\n".join(k for k in keys if k in common), "names": "\n".join(k for k in keys if k not in common)})
+    return len(keys), len(firsts), size
+
+
 def main():
     args = argparse.ArgumentParser()
+    args.add_argument("--tibetan", action="store_true")
     args.add_argument("--texts", type=pathlib.Path, default=pathlib.Path("~/Development/triveni-web").expanduser())
     args.add_argument("--words", type=pathlib.Path, default=pathlib.Path("~/Development/triveni-words").expanduser())
     args.add_argument("files", nargs="*")
     args = args.parse_args()
+    if args.tibetan:
+        print("Tibetan dictionaries: %d words in %d files, %.1f MB" % ((*(d := tibetan(args.words / "t"))[:2], d[2] / 1e6)))
+        return
     program = helper()
     cleared = {text["file"]: text for text in table("texts.tsv")}
     books = printed()
@@ -463,6 +512,7 @@ def main():
     (CACHE / "left-out.tsv").write_text("".join("\t".join(map(str, row)) + "\n" for row in left))
     print(f"{len(jobs) - len(failed)} texts, {size / 1e6:.1f} MB; words {size_words / 1e6:.1f} MB; {len(left)} passages left out")
     print("dictionary: %d words in %d files, %.1f MB" % ((*(d := dictionary(program, args.words / "d"))[:2], d[2] / 1e6)))
+    print("Tibetan dictionaries: %d words in %d files, %.1f MB" % ((*(d := tibetan(args.words / "t"))[:2], d[2] / 1e6)))
     if failed:
         sys.exit("\n".join(["failed:", *failed]))
 

@@ -9,6 +9,7 @@ has to fetch from its source.
     get.py refresh [SOURCE]  make those anew that our corrections have changed
     get.py update            take in the library of this release, where that at
                              hand is older; what was downloaded from a source stays
+    get.py tibetan           the Tibetan dictionaries alone, from our releases
     get.py ours              which of our translations GitHub has newer than here
     get.py ours --texts A B  fetch these of them, for the program to take in
 
@@ -39,6 +40,7 @@ import urllib.request
 import zipfile
 
 import library
+import tibetan
 
 HERE = pathlib.Path(__file__).resolve().parent
 SHARE = HERE.parent
@@ -215,10 +217,24 @@ class Sources:
             for key, (name, link, why) in SOURCES.items()
         ]
 
+    def no_tibetan(self):
+        """The size of the Tibetan dictionaries that the release has and that are
+        not here."""
+        files = self.downloads["release"]["files"]
+        sizes = {data() / name: files[name]["size"] for name in tibetan.FILES if name in files}
+        return sum(size for path, size in sizes.items() if not (path.exists() and path.stat().st_size == size))
+
+    def tibetan(self):
+        release = self.downloads["release"]
+        for name in tibetan.FILES:
+            if known := release["files"].get(name):
+                fetch_big(release["at"] + name, data() / name, known, "The Tibetan dictionaries")
+
     def update(self):
         """The library of this release in place of an older one, text by text."""
         release = self.downloads["release"]
         fetch_big(release["at"] + "dictionary.sqlite", data() / "dictionary.sqlite", release["files"]["dictionary.sqlite"], "The dictionary")
+        self.tibetan()
         if self.tag != release["tag"]:
             new = library_path().with_name("library.new.sqlite")
             fetch_big(release["at"] + "library.sqlite", new, release["files"]["library.sqlite"], "The new texts")
@@ -350,6 +366,7 @@ class Sources:
     def start(self):
         release = self.downloads["release"]
         data().mkdir(parents=True, exist_ok=True)
+        self.tibetan()
         for file, place, what in (("dictionary.sqlite", data() / "dictionary.sqlite", "The dictionary"), ("library.sqlite", library_path(), "The texts")):
             # Never over a library that is there
             if not place.exists():
@@ -401,7 +418,7 @@ def stop(*_):
 def main():
     signal.signal(signal.SIGTERM, stop)
     p = argparse.ArgumentParser()
-    p.add_argument("do", choices=["start", "list", "add", "remove", "refresh", "update", "ours"])
+    p.add_argument("do", choices=["start", "list", "add", "remove", "refresh", "update", "tibetan", "ours"])
     p.add_argument("source", nargs="?", choices=list(SOURCES))
     p.add_argument("--texts", nargs="+", default=[])
     a = p.parse_args()
@@ -414,11 +431,11 @@ def main():
         if a.do == "list":
             release = sources.downloads["release"]
             behind = library_path().exists() and sources.tag != release["tag"]
-            say(done=True, sources=sources.list(), update=release["files"]["library.sqlite"]["size"] if behind else 0)
+            say(done=True, sources=sources.list(), update=release["files"]["library.sqlite"]["size"] if behind else 0, tibetan=sources.no_tibetan())
             return
         if a.do != "start" and not library_path().exists():
             raise RuntimeError("there is no library yet")
-        {"start": sources.start, "add": lambda: sources.add(a.source), "remove": lambda: sources.remove(a.source), "refresh": lambda: sources.refresh(a.source), "update": sources.update}[a.do]()
+        {"start": sources.start, "add": lambda: sources.add(a.source), "remove": lambda: sources.remove(a.source), "refresh": lambda: sources.refresh(a.source), "update": sources.update, "tibetan": sources.tibetan}[a.do]()
         say(done=True)
     except (OSError, RuntimeError, ValueError, KeyError, sqlite3.Error, zipfile.BadZipFile) as e:
         say(error=str(e) or type(e).__name__)

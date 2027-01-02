@@ -6,10 +6,20 @@ license = "MIT"
 default-run = "triveni"
 description = "Sanskrit texts beside their Tibetan, Chinese and English versions"
 
+[features]
+default = ["desktop"]
+# The program. Without it there is only the library, which the Android app uses
+desktop = ["dep:adw", "dep:gtk"]
+
+[[bin]]
+name = "triveni"
+path = "src/main.rs"
+required-features = ["desktop"]
+
 [dependencies]
-adw = { package = "libadwaita", version = "0.9.2", features = ["v1_7"] }
+adw = { package = "libadwaita", version = "0.9.2", features = ["v1_7"], optional = true }
 flate2 = "1"
-gtk = { package = "gtk4", version = "0.11.5", features = ["v4_14"] }
+gtk = { package = "gtk4", version = "0.11.5", features = ["v4_14"], optional = true }
 rusqlite = { version = "0.44", features = ["bundled"] }
 serde_json = "1"
 

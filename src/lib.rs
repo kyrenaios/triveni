@@ -1,6 +1,7 @@
 pub mod ai;
 pub mod align;
 pub mod dictionary;
+pub mod lookup;
 pub mod markup;
 pub mod notes;
 pub mod ours;
@@ -10,3 +11,5 @@ pub mod settings;
 pub mod sources;
 pub mod store;
 pub mod theme;
+pub mod thl;
+pub mod tibetan;

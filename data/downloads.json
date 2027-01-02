@@ -13,6 +13,18 @@
     "size": 35860480,
     "sha256": "68602d81b3d00513b252b83ba8a1703c6f47d16df4d15fec73b4d95b49291ad2"
    },
+   "hopkins.sqlite": {
+    "size": 3522560,
+    "sha256": "1e1a10a2375fec8a88c455e1c7731b401c95c6e75dffc70cd60c9b257205096b"
+   },
+   "84000.sqlite": {
+    "size": 9609216,
+    "sha256": "4dbf6036b0014f518529796b93bfd51e7a7866c7d89b01dc75f5bb60f6cb4b9a"
+   },
+   "mahavyutpatti.sqlite": {
+    "size": 1126400,
+    "sha256": "29f1fa5be72b1e1322af268ef1ea7cf184ac5149352676bdb7992be34f9a7084"
+   },
    "parallels.zip": {
     "size": 12801699,
     "sha256": "68aebe82cf7dd9c3e84edb66177140f1b0579c6d2a5a8f8356d41a5e6ee92fa6"

@@ -25,7 +25,9 @@ const PAGES: &[Page] = &[
             ),
             (
                 "Look a word up",
-                "Double-click a Sanskrit word for its parts, their grammar and their entries in Monier-Williams.",
+                "Double-click a Sanskrit word for its parts, their grammar and their entries in Monier-Williams. \
+                 Double-click a syllable of Tibetan for the word it is in, and for the shorter and longer ones it may be; or select the word. The card has its Wylie, and how it is said after THL. \
+                 The Tibetan dictionaries are among the downloads (<b>Ctrl+Shift+T</b>) if they are not here yet.",
             ),
             (
                 "Notes",
@@ -145,6 +147,20 @@ const PAGES: &[Page] = &[
                 "M. Monier-Williams, <i>A Sanskrit-English Dictionary</i>, 1899. The electronic text is by The Sanskrit Library and Thomas Malten, © 2014, from the \
                  <a href=\"https://www.sanskrit-lexicon.uni-koeln.de/\">Cologne Digital Sanskrit Dictionaries</a>, \
                  <a href=\"https://creativecommons.org/licenses/by-nc-sa/3.0/\">CC BY-NC-SA 3.0</a>. Triveṇī lays the entries out anew.",
+            ),
+            (
+                "Tibetan dictionaries",
+                "Jeffrey Hopkins, <i>Tibetan-Sanskrit-English Dictionary</i>, with Joe Wilson, Craig Preston, John Powers, Nathaniel Garson, Paul Hackett, \
+                 Andres Montano and William Magee; electronic text by Dharma Drum Buddhist College, 2011, with the author’s permission: \
+                 <a href=\"https://glossaries.dila.edu.tw/glossaries/JHK?locale=en\">DILA Glossaries</a>, \
+                 <a href=\"https://creativecommons.org/licenses/by-sa/3.0/\">CC BY-SA 3.0</a>. Triveṇī lays the entries out anew, and passes its version on under the same licence. \
+                 The small letters name who has a word where it is not Hopkins: C is Conze, L Lamotte, LCh Lokesh Chandra, N Nakamura’s index to the Ratnagotravibhāga, \
+                 MSA and MV Nagao’s to the Mahāyānasūtrālaṃkāra and the Madhyāntavibhāga. It is strongest in Buddhist philosophy.\n\n\
+                 The glossary of <a href=\"https://84000.co/\">84000: Translating the Words of the Buddha</a>, by the translators of its texts, as it was for download in February 2024 under \
+                 <a href=\"https://creativecommons.org/licenses/by/4.0/\">CC BY 4.0</a>; 84000’s glossary of today is larger, and under other terms. Triveṇī lays the entries out anew, \
+                 and links each to its page at 84000. Most are names of people and places.\n\n\
+                 The <i>Mahāvyutpatti</i>, the Sanskrit-Tibetan word list of the translators of the 9th century, with Chinese added later; electronic text by Dharma Drum Buddhist College, \
+                 in the public domain: <a href=\"https://glossaries.dila.edu.tw/glossaries/MVP?locale=en\">DILA Glossaries</a>.",
             ),
             (
                 "Independent",

@@ -14,6 +14,9 @@ classics.
 - Any number of versions side by side, or one below the other in a narrow window
 - Double-click a Sanskrit word for its parts, their grammar and their entries in
   Monier-Williams
+- Double-click a Tibetan word for its entries in Jeffrey Hopkins's dictionary, the
+  glossary of 84000 and the Mahāvyutpatti, with their Sanskrit, its Wylie and its
+  pronunciation
 - Search by title or author, in either script, with or without diacritics
 - Underline and write notes
 - Ask an AI about the passage: answers cite its rows
@@ -99,6 +102,41 @@ Notes and saved questions are in `~/.local/share/triveni/notes.sqlite`: back it 
 | Ctrl+L | ask |
 | F9, F10 | the library, the pane at the side |
 | Ctrl+, | appearance |
+
+## Android
+
+<p>
+  <img src="android/screenshots/parallel.png" width="24%" alt="The Diamond Sūtra line by line with its English, Tibetan and Chinese">
+  <img src="android/screenshots/word-tibetan.png" width="24%" alt="The dictionary open at a Tibetan word, with Wylie and phonetics">
+  <img src="android/screenshots/verse.png" width="24%" alt="The Meghadūta in Devanāgarī">
+  <img src="android/screenshots/night.png" width="24%" alt="The same page at night">
+</p>
+
+`android/` holds an app for Android 9 and later, over the same core:
+
+- The Sanskrit with its versions row by row, or alone: swipe sideways to turn the page
+  over to the versions. On a wide screen they stand in columns
+- Tap a word of the Sanskrit or the Tibetan for the dictionary, or hold it to select more
+- Comes with nine texts and the dictionaries, and downloads the whole library in the
+  background, or takes it from a file
+- Notes, and questions to Gemini or Claude with your own API key
+
+It does not fetch further texts from their sources, as the program on the computer does.
+
+To build it you need the Android SDK and NDK, Gradle, a JDK, and the Rust targets
+`aarch64-linux-android` and `x86_64-linux-android`. With `ANDROID_HOME` and
+`ANDROID_NDK_ROOT` set, and with the library and the folder of the dictionaries:
+
+```
+android/assets.py library.sqlite dictionaries/
+android/native.sh
+cd android && gradle assembleTrial
+```
+
+`assets.py` takes only the library of the release that `data/downloads.json` names.
+Run `native.sh` again after every change to the Rust code. `gradle testDebugUnitTest`
+runs the tests without a phone, and leaves pictures of the screens in `android/shots`.
+After changing dependencies, run `licenses/collect.py`.
 
 ## Terms
 

@@ -7,10 +7,12 @@ use super::Ui;
 use adw::prelude::*;
 use gtk::{gdk, glib};
 use triveni::dictionary::{self, Dictionary};
+use triveni::lookup::{Asked, chosen_syllables, negated, touched, words_at};
 use std::ops::Range;
 use triveni::markup::escape;
 use triveni::notes::Spot;
-use triveni::store::{Page, Word};
+use triveni::store::{self, Page, Word};
+use triveni::tibetan::{self, Match, Tibetan};
 use triveni::settings::{CARD_HEIGHT, CARD_WIDTH, Settings};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -99,6 +101,7 @@ pub struct Popup {
     held: Rc<Cell<Option<Rect>>>,
     content: gtk::Box,
     db: RefCell<Option<Dictionary>>,
+    tibetan: RefCell<Option<Tibetan>>,
     /// What a note would be on, if it is in the text.
     spot: RefCell<Option<Spot>>,
     /// The card has only a few buttons, and no size of its own.
@@ -136,7 +139,7 @@ impl Popup {
             let w = r.w.max(least);
             Some(gdk::Rectangle::new(r.x, r.y, w, r.h.max(card.measure(gtk::Orientation::Vertical, w).0)))
         });
-        Popup { overlay, card, at, size, held, content, db: RefCell::default(), spot: RefCell::default(), small }
+        Popup { overlay, card, at, size, held, content, db: RefCell::default(), tibetan: RefCell::default(), spot: RefCell::default(), small }
     }
 
     pub fn hide(&self) {
@@ -278,54 +281,14 @@ fn resizable(ui: &Rc<Ui>) {
 pub enum Words {
     /// All, of this row of the page.
     Row(Rc<Page>, usize),
+    /// All, of this version and row of the page, which is in Tibetan; in
+    /// Wylie's letters or in its own.
+    Tibetan(Rc<Page>, usize, usize, bool),
     /// Those with a colour of their own, among others that are of no
     /// dictionary here.
     Marked,
     /// None.
     No,
-}
-
-/// What is looked up: the word as it is written, and the words in it.
-#[derive(Default, Clone)]
-struct Asked {
-    written: String,
-    words: Vec<Word>,
-    parsed: bool,
-    /// What another edition has here.
-    readings: Vec<String>,
-}
-
-/// The words of these numbers in the row, which may be written together, and
-/// those that the analysis has for them.
-fn words_at(page: &Page, row: usize, numbers: Range<usize>) -> Option<Asked> {
-    let at = row;
-    let row = &page.rows[row];
-    let written: Vec<&str> = row.text.split_whitespace().collect();
-    let forms: Vec<&str> = row.words.iter().map(|w| w.form.as_str()).collect();
-    let word = written.get(numbers.clone())?.join(" ");
-    let word = word.trim_matches(|c: char| !c.is_alphabetic() && c != '\'');
-    if !word.contains(char::is_alphabetic) {
-        return None;
-    }
-    let words: Vec<Word> = triveni::align::align(&written, &forms).into_iter().skip(numbers.start).take(numbers.len()).flat_map(|r| row.words[r].to_vec()).collect();
-    let marked = row.marks.iter().any(|m| numbers.contains(&m.0));
-    let readings = page.readings(at).into_iter().filter(|r| marked && (word.split(' ').any(|w| r.contains(w)) || r.starts_with("Only"))).collect();
-    Some(Asked { written: word.into(), parsed: !words.is_empty(), words, readings })
-}
-
-/// Another way to cut a word: after a long a, "not" may hide.
-fn negated(before: &Word, word: &Word) -> Option<String> {
-    // "Great" is nearly always that
-    if before.form == "mahā-" {
-        return None;
-    }
-    let (last, first) = (before.form.trim_end_matches('-').chars().last()?, word.form.chars().next()?);
-    let vowel = "aāiīuūṛeo".contains(first);
-    match last {
-        'ā' if !vowel => Some(format!("a-{}", word.form)),
-        'n' if vowel => Some(format!("an-{}", word.form)),
-        _ => None,
-    }
 }
 
 /// Is the character at this byte of the label in a colour of its own?
@@ -358,19 +321,24 @@ pub fn watch(ui: &Rc<Ui>, text: &gtk::Label, words: Words, of_text: Option<(usiz
                 let (Some(ui), Some(text)) = (weak.upgrade(), of.upgrade()) else { return };
                 let spot = of_text.and_then(|(row, side)| super::reader::chosen(&ui, &text, row, &side));
                 let devanagari = ui.settings.borrow().in_devanagari;
+                if let Words::Tibetan(page, version, row, wylie) = &words {
+                    if let Some((asked, at)) = tibetan_at(&ui, &text, &page.cells[*version][*row], *wylie) {
+                        return show(&ui, &text, at, spot, |ui| fill_tibetan(ui, &asked));
+                    }
+                }
                 let found = selected(&text).and_then(|(word, chosen, byte, at)| {
                     let asked = match &words {
                         Words::Row(page, row) => {
                             let (_, places) = triveni::script::written(&page.rows[*row].text, devanagari);
-                            words_at(page, *row, super::reader::touched(&places, &chosen)?)?
+                            words_at(page, *row, touched(&places, &chosen)?)?
                         },
                         Words::Marked if is_marked(&text, byte) => Asked { written: word, ..Default::default() },
-                        Words::Marked | Words::No => return None,
+                        Words::Marked | Words::Tibetan(..) | Words::No => return None,
                     };
                     Some((asked, at))
                 });
                 match found {
-                    Some((asked, at)) => show(&ui, &text, asked, at, spot),
+                    Some((asked, at)) => show(&ui, &text, at, spot, |ui| fill(ui, &asked)),
                     None => match (spot, bounds(&text)) {
                         (Some(spot), Some(at)) => super::annotate::offer(&ui, &text, at, spot),
                         _ => ui.popup.hide(),
@@ -411,13 +379,18 @@ fn selected(text: &gtk::Label) -> Option<(String, Range<usize>, i32, gdk::Rectan
 /// Where the selection of a label starts, on the label.
 fn bounds(text: &gtk::Label) -> Option<gdk::Rectangle> {
     let (from, to) = text.selection_bounds()?;
+    Some(area(text, from.min(to), from.max(to)))
+}
+
+/// Where these characters of a label start, on the label.
+fn area(text: &gtk::Label, from: i32, to: i32) -> gdk::Rectangle {
     let byte = |n: i32| text.text().chars().take(n as usize).map(char::len_utf8).sum::<usize>() as i32;
     let layout = text.layout();
     let (x, y) = text.layout_offsets();
-    let (first, last) = (layout.index_to_pos(byte(from.min(to))), layout.index_to_pos(byte(from.max(to))));
+    let (first, last) = (layout.index_to_pos(byte(from)), layout.index_to_pos(byte(to)));
     let scale = gtk::pango::SCALE;
     let width = if last.y() == first.y() { last.x() - first.x() } else { first.width() };
-    Some(gdk::Rectangle::new(x + first.x() / scale, y + first.y() / scale, (width / scale).max(1), first.height() / scale))
+    gdk::Rectangle::new(x + first.x() / scale, y + first.y() / scale, (width / scale).max(1), first.height() / scale)
 }
 
 /// Point to this place in a widget.
@@ -445,7 +418,7 @@ pub fn small(ui: &Rc<Ui>, by: &impl IsA<gtk::Widget>, at: gdk::Rectangle, spot: 
     bar
 }
 
-fn show(ui: &Rc<Ui>, text: &gtk::Label, asked: Asked, at: gdk::Rectangle, spot: Option<Spot>) {
+fn show(ui: &Rc<Ui>, text: &gtk::Label, at: gdk::Rectangle, spot: Option<Spot>, fill: impl FnOnce(&Rc<Ui>)) {
     if !point(ui, text, at) {
         return;
     }
@@ -454,23 +427,33 @@ fn show(ui: &Rc<Ui>, text: &gtk::Label, asked: Asked, at: gdk::Rectangle, spot: 
     ui.popup.spot.replace(spot);
     let size = (ui.settings.borrow().card_width as i32, ui.settings.borrow().card_height as i32);
     ui.popup.size.set(size);
-    fill(ui, &asked);
+    fill(ui);
     ui.popup.card.set_visible(true);
     ui.popup.overlay.queue_allocate();
 }
 
-/// Show the words in it, and the entries of the one chosen.
-fn fill(ui: &Rc<Ui>, asked: &Asked) {
-    let popup = &ui.popup;
-    if popup.db.borrow().is_none() {
-        popup.db.replace(Dictionary::open(&dictionary::path()));
-    }
-    let content = &popup.content;
+/// Where the entries go, and what scrolls them.
+fn scrolled() -> (gtk::Box, gtk::ScrolledWindow) {
+    let body = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(7).margin_end(10).build();
+    let scroll = gtk::ScrolledWindow::builder()
+        .hscrollbar_policy(gtk::PolicyType::Never)
+        .propagate_natural_height(true)
+        .max_content_height(CARD_HEIGHT.1 as i32)
+        .vexpand(true)
+        .child(&body)
+        .build();
+    super::steady(&scroll);
+    (body, scroll)
+}
+
+/// Begin the card anew, with the word as it is written and what to do with it.
+fn begin(ui: &Rc<Ui>, written: &str, class: &str) {
+    let content = &ui.popup.content;
     while let Some(child) = content.first_child() {
         content.remove(&child);
     }
     let top = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-    let heading = label(&escape(&asked.written), &["en", "strong", "looked-up"]);
+    let heading = label(&escape(written), &[class, "strong", "looked-up"]);
     heading.set_hexpand(true);
     top.append(&heading);
     if ui.popup.spot.borrow().is_some() {
@@ -482,7 +465,7 @@ fn fill(ui: &Rc<Ui>, asked: &Asked) {
         .valign(gtk::Align::Center)
         .tooltip_text("Ask the AI what it means in this passage")
         .build();
-    let (weak, word) = (Rc::downgrade(ui), asked.written.clone());
+    let (weak, word) = (Rc::downgrade(ui), written.to_string());
     ask.connect_clicked(move |_| {
         if let Some(ui) = weak.upgrade() {
             let spot = ui.popup.spot();
@@ -492,18 +475,20 @@ fn fill(ui: &Rc<Ui>, asked: &Asked) {
     });
     top.append(&ask);
     content.append(&top);
+}
+
+/// Show the words in it, and the entries of the one chosen.
+fn fill(ui: &Rc<Ui>, asked: &Asked) {
+    let popup = &ui.popup;
+    if popup.db.borrow().is_none() {
+        popup.db.replace(Dictionary::open(&dictionary::path()));
+    }
+    let content = &popup.content;
+    begin(ui, &asked.written, "en");
     for reading in &asked.readings {
         content.append(&label(&escape(reading), &["sync"]));
     }
-    let body = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(7).margin_end(10).build();
-    let scroll = gtk::ScrolledWindow::builder()
-        .hscrollbar_policy(gtk::PolicyType::Never)
-        .propagate_natural_height(true)
-        .max_content_height(CARD_HEIGHT.1 as i32)
-        .vexpand(true)
-        .child(&body)
-        .build();
-    super::steady(&scroll);
+    let (body, scroll) = scrolled();
     if !asked.parsed {
         content.append(&label("Not parsed: looked up by its ending.", &["sync"]));
         entries(ui, &body, &asked.written);
@@ -570,22 +555,122 @@ fn entries(ui: &Rc<Ui>, body: &gtk::Box, word: &str) {
     }
 }
 
+/// What is looked up in Tibetan: the words that what was clicked may be of,
+/// each as it is written there, with its Wylie and its phonetics in markup.
+struct AskedTibetan {
+    words: Vec<(Match, String, String)>,
+    written: String,
+    /// Those of what was clicked, if it is in none.
+    said: String,
+    class: &'static str,
+}
+
+/// The Tibetan words selected in the label of a cell, and where they are. None
+/// if there are no dictionaries, or too much is selected.
+fn tibetan_at(ui: &Rc<Ui>, text: &gtk::Label, cell: &store::Cell, in_wylie: bool) -> Option<(AskedTibetan, gdk::Rectangle)> {
+    let store::Cell::Tibetan { wylie, unicode } = cell else { return None };
+    let (from, to) = text.selection_bounds().filter(|(a, b)| a != b)?;
+    let shown: Vec<char> = text.text().chars().collect();
+    let own = if in_wylie { wylie } else { unicode };
+    // Its name may stand before it
+    let before = shown.len().checked_sub(own.chars().count())?;
+    let (from, to) = ((from.min(to) as usize).checked_sub(before)?, (from.max(to) as usize).checked_sub(before)?);
+    let (here, syllables) = (tibetan::syllables(own), tibetan::syllables(wylie));
+    let chosen = chosen_syllables(&here, from..to).filter(|_| here.len() == syllables.len())?;
+    let mut all = ui.popup.tibetan.borrow_mut();
+    if all.is_none() {
+        *all = Tibetan::open(&store::data_dir());
+    }
+    let db = all.as_ref()?;
+    let words = match db.words(&syllables, chosen.clone()) {
+        Ok(words) => words,
+        Err(e) => {
+            eprintln!("triveni: the Tibetan dictionary: {e}");
+            return None;
+        }
+    };
+    let place = |at: &Range<usize>| before + here[at.start].at.start..before + here[at.end - 1].at.end;
+    let written = |at: &Range<usize>| -> String { shown[place(at)].iter().collect() };
+    let letters: Vec<char> = wylie.chars().collect();
+    let said = |at: &Range<usize>| {
+        let wylie: String = letters[syllables[at.start].at.start..syllables[at.end - 1].at.end].iter().collect();
+        let phonetics = db.phonetics(&syllables, at.clone()).unwrap_or_default();
+        format!("<small>Wylie</small> <i>{}</i>   <small>THL</small> {}", escape(&wylie), escape(&phonetics))
+    };
+    let words: Vec<_> = words.into_iter().map(|m| (m.clone(), written(&m.at), said(&m.at))).collect();
+    let whole = words.first().map_or(chosen, |(m, ..)| m.at.clone());
+    let at = place(&whole);
+    let asked = AskedTibetan { written: written(&whole), said: said(&whole), words, class: if in_wylie { "en" } else { "bo" } };
+    Some((asked, area(text, at.start as i32, at.end as i32)))
+}
+
+/// Show the Tibetan words it may be, and the entries of the one chosen.
+fn fill_tibetan(ui: &Rc<Ui>, asked: &AskedTibetan) {
+    let content = &ui.popup.content;
+    begin(ui, &asked.written, asked.class);
+    let (body, scroll) = scrolled();
+    let said = label(&asked.said, &["sync"]);
+    said.set_selectable(true);
+    said.set_tooltip_text(Some("Its letters in Wylie, and how it is said, in the simplified phonetics of THL"));
+    content.append(&said);
+    if asked.words.len() > 1 {
+        let choices = gtk::FlowBox::builder().selection_mode(gtk::SelectionMode::None).max_children_per_line(8).column_spacing(4).row_spacing(4).build();
+        let mut first: Option<gtk::ToggleButton> = None;
+        for (word, written, spoken) in &asked.words {
+            let name = label(&escape(written), &[asked.class]);
+            name.set_wrap(false);
+            let choice = gtk::ToggleButton::builder().child(&name).css_classes(["flat", "choice"]).build();
+            choice.set_group(first.as_ref());
+            let (weak, key, body, scroll) = (Rc::downgrade(ui), word.key.clone(), body.clone(), scroll.clone());
+            let (said, spoken) = (said.clone(), spoken.clone());
+            choice.connect_toggled(move |c| {
+                if let Some(ui) = weak.upgrade().filter(|_| c.is_active()) {
+                    show_tibetan(&ui, &body, &key);
+                    said.set_markup(&spoken);
+                    scroll.vadjustment().set_value(0.0);
+                }
+            });
+            choices.append(&choice);
+            first.get_or_insert(choice);
+        }
+        if let Some(first) = first {
+            first.set_active(true);
+        }
+        content.append(&choices);
+    } else if let Some((word, ..)) = asked.words.first() {
+        show_tibetan(ui, &body, &word.key);
+    } else {
+        body.append(&label("No entry found.", &["dim-label"]));
+    }
+    content.append(&scroll);
+    content.append(&label("Words found by a program: they can be wrong.", &["credit"]));
+}
+
+fn show_tibetan(ui: &Rc<Ui>, body: &gtk::Box, key: &str) {
+    while let Some(child) = body.first_child() {
+        body.remove(&child);
+    }
+    let entries = match ui.popup.tibetan.borrow().as_ref().map(|d| d.entries(key)) {
+        Some(Ok(entries)) => entries,
+        Some(Err(e)) => return body.append(&label(&escape(&format!("The dictionary cannot be read: {e}")), &["warn"])),
+        None => return,
+    };
+    for (source, entries) in entries {
+        body.append(&label(source.credit, &["credit"]));
+        for entry in entries {
+            body.append(&label(&format!("<b>{}</b>", escape(&entry.head)), &["parse"]));
+            for sense in &entry.senses {
+                let sense = label(sense, &["en"]);
+                sense.set_selectable(true);
+                body.append(&sense);
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    fn a(form: &str) -> Word {
-        Word { form: form.into(), lemma: form.into(), tag: String::new(), checked: false }
-    }
-
-    #[test]
-    fn a_hidden_negation_is_pointed_out() {
-        assert_eq!(negated(&a("vāsanā-"), &a("prahīṇā")).as_deref(), Some("a-prahīṇā"));
-        assert_eq!(negated(&a("vaṃśān"), &a("upacchetṛbhiḥ")).as_deref(), Some("an-upacchetṛbhiḥ"));
-        assert_eq!(negated(&a("sarva-"), &a("buddha")), None);
-        assert_eq!(negated(&a("mahā-"), &a("nagaryām")), None);
-        assert_eq!(negated(&a("vāsanā-"), &a("arthaḥ")), None);
-    }
 
     const WINDOW: (i32, i32) = (1000, 800);
 

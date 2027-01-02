@@ -1,0 +1,12 @@
+.gradle/
+.kotlin/
+build/
+bridge/target/
+local.properties
+# Made by native.sh
+app/src/main/jniLibs/
+app/src/generated/
+# Made by assets.py
+app/src/main/assets/*.sqlite
+app/src/main/assets/release.json
+shots/

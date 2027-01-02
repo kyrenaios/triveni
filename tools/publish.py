@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Make what a release has besides the program: the library without the texts
-that may not be passed on, the dictionary, and the parallels for the texts that
+that may not be passed on, the dictionaries, and the parallels for the texts that
 each user fetches.
 
-    publish.py LIBRARY.sqlite DICTIONARY.sqlite OUT_DIR TAG [--cache DIR]
+    publish.py LIBRARY.sqlite DICTIONARY.sqlite TIBETAN_DIR OUT_DIR TAG [--cache DIR]
 
 It writes data/downloads.json as well, with the sizes and sums of the files, by
 which tools/get.py knows them.
@@ -21,6 +21,7 @@ import sys
 import zipfile
 
 import library
+import tibetan
 
 HERE = pathlib.Path(__file__).resolve().parent
 RELEASES = "https://github.com/kyrenaios/triveni/releases/download"
@@ -30,6 +31,7 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument("library", type=pathlib.Path)
     p.add_argument("dictionary", type=pathlib.Path)
+    p.add_argument("tibetan", type=pathlib.Path, help="the folder with what tools/tibetan.py made")
     p.add_argument("out", type=pathlib.Path)
     p.add_argument("tag")
     p.add_argument("--cache", type=pathlib.Path, default=pathlib.Path("~/.cache/triveni").expanduser())
@@ -77,6 +79,8 @@ def main():
     db.close()
     whole.unlink()
     shutil.copyfile(a.dictionary, a.out / "dictionary.sqlite")
+    for name in tibetan.FILES:
+        shutil.copyfile(a.tibetan / name, a.out / name)
 
     # Only for the texts to fetch, and those with newer translations
     needed = (set(terms) - free) | set(newer)
@@ -94,7 +98,7 @@ def main():
             if text in needed:
                 printed[text] = sorted({*printed.get(text, []), *(str(f.relative_to(folder)) for f in files)})
     files = {}
-    for name in ("library.sqlite", "dictionary.sqlite", "parallels.zip"):
+    for name in ("library.sqlite", "dictionary.sqlite", *tibetan.FILES, "parallels.zip"):
         with open(a.out / name, "rb") as f:
             files[name] = {"size": os.fstat(f.fileno()).st_size, "sha256": hashlib.file_digest(f, "sha256").hexdigest()}
     commit = (a.cache / "nexus/COMMIT").read_text().strip()

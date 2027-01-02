@@ -6,7 +6,7 @@ use adw::prelude::*;
 use gtk::{gdk, gio, glib};
 use triveni::ai::{self, MODES, Model};
 use triveni::markup::{self, Block, escape};
-use triveni::store::{Kind, Page};
+use triveni::store::Page;
 use triveni::notes::{self, Note, Proposal, Saved, Spot};
 use triveni::theme;
 use std::cell::{Cell, RefCell};
@@ -760,15 +760,7 @@ pub fn show_source(ui: &Rc<Ui>) {
         );
     }
     for v in &page.versions {
-        let what = match (v.lang.as_str(), v.kind) {
-            (_, Kind::Ours) => format!("Translated by AI ({}) from this Sanskrit alone. Not reviewed.", v.by),
-            (_, Kind::Nexus) if v.by.contains("icl") => format!("Translated by AI ({}) from the Sanskrit, with the Tibetan and Chinese or other translations in view, for DharmaNexus. Not reviewed.", v.by),
-            (_, Kind::Nexus) => format!("Translated by AI ({}) from the Sanskrit, for DharmaNexus. Not reviewed.", v.by),
-            (_, Kind::Human) => format!("{} Matched to these rows by a program, from Mitrasaṃgraha.", if v.by.is_empty() { "A printed translation.".into() } else { format!("{}.", v.by.trim_end_matches('.')) }),
-            ("bo", _) => "From the Derge canon. Matched by a program: MITRA-parallel, CC BY-NC-SA 4.0.".into(),
-            _ => format!("{}. Matched by a program: MITRA-parallel, CC BY-NC-SA 4.0.", v.by),
-        };
-        field(&format!("{} · {:.0}% of the rows", v.name, v.filled * 100.0), &escape(&what));
+        field(&format!("{} · {:.0}% of the rows", v.name, v.filled * 100.0), &escape(&v.origin()));
     }
     if !about("summary").is_empty() {
         a.source.append(&label("The descriptions are DharmaNexus’s, written in part by AI.", &["sync"]));

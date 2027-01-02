@@ -25,6 +25,8 @@ pub struct Work {
 
 /// In place of a source: the library that comes with Triveni.
 const LIBRARY: &str = "library";
+/// The same: the Tibetan dictionaries.
+const TIBETAN: &str = "tibetan";
 
 /// Whether the library is of an older release than the program.
 pub fn behind(ui: &Ui) -> bool {
@@ -113,7 +115,7 @@ impl Page {
         let of = self.clone();
         glib::spawn_future_local(async move {
             match run(&["list"], None, |_, _| {}).await {
-                Ok(answer) => of.show(&answer.sources, answer.update),
+                Ok(answer) => of.show(&answer.sources, answer.update, answer.tibetan),
                 Err(e) => of.show_error(&e),
             }
         });
@@ -133,7 +135,7 @@ impl Page {
         self.rows.borrow_mut().push(row.upcast());
     }
 
-    fn show(&self, sources: &[Source], newer: u64) {
+    fn show(&self, sources: &[Source], newer: u64, tibetan: u64) {
         let Some(ui) = self.ui.upgrade() else { return };
         self.clear();
         let busy = ui.downloads.key.borrow().clone();
@@ -149,6 +151,23 @@ impl Page {
                 let of = self.clone();
                 update.connect_clicked(move |_| of.start("update", LIBRARY));
                 row.add_suffix(&update);
+            }
+            self.group.add(&row);
+            self.rows.borrow_mut().push(row.upcast());
+        }
+        // The newer library brings it too
+        if (tibetan > 0 && newer == 0) || busy.as_deref() == Some(TIBETAN) {
+            let row = adw::ActionRow::builder()
+                .title("Tibetan dictionaries")
+                .subtitle(escape(&format!("Hopkins, 84000 and the Mahāvyutpatti, to look up Tibetan words: {}", size(tibetan))))
+                .build();
+            if busy.as_deref() == Some(TIBETAN) {
+                self.progress(&row);
+            } else {
+                let get = gtk::Button::builder().label("Download").valign(gtk::Align::Center).sensitive(busy.is_none()).build();
+                let of = self.clone();
+                get.connect_clicked(move |_| of.start("tibetan", TIBETAN));
+                row.add_suffix(&get);
             }
             self.group.add(&row);
             self.rows.borrow_mut().push(row.upcast());
@@ -241,7 +260,7 @@ impl Page {
         let (of, key) = (self.clone(), key.to_string());
         glib::spawn_future_local(async move {
             of.fill();
-            let args: &[&str] = if key == LIBRARY { &[what] } else { &[what, &key] };
+            let args: &[&str] = if key == LIBRARY || key == TIBETAN { &[what] } else { &[what, &key] };
             let done = run(args, Some(&ui.downloads), |what, share| {
                 ui.downloads.doing.replace((what.to_string(), share));
             })

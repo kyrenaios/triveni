@@ -13,20 +13,26 @@ Put these under `~/.cache/triveni` (about 3 GB):
 | [mitrasamgraha-dataset](https://github.com/dharmamitra/mitrasamgraha-dataset) | `mitra/mitrasamgraha-dataset/` |
 | [Itihāsa](https://github.com/rahular/itihasa), the Rāmāyaṇa | `ramayana.json` |
 | `mw.txt` of the [Cologne dictionaries](https://github.com/sanskrit-lexicon/csl-orig) | `mw/mw.txt` |
+| `HopkinsDict.xml`, in the [TEI of Hopkins's dictionary](https://glossaries.dila.edu.tw/glossaries/JHK?locale=en) at DILA | `hopkins/HopkinsDict.xml` |
+| `glossary-download.xml` of 84000, of February 2024, when it was under CC BY: it is [in an old commit](https://github.com/christiansteinert/tibetan-dictionary/blob/1ebfad5751be194d0f53f008d2a57ac7999b0a1c/_input/dictionaries/conversion/84000/glossary-download.xml) of Christian Steinert's dictionary. Later ones are under CC BY-NC-ND | `84000/glossary-download.xml` |
+| `mahavyutpatti.dila.tei.p5.xml`, in the [TEI of the Mahāvyutpatti](https://glossaries.dila.edu.tw/glossaries/MVP?locale=en) at DILA | `mahavyutpatti/mahavyutpatti.dila.tei.p5.xml` |
 
 Then:
 
 ```
 python3 tools/dictionary.py ~/.cache/triveni/mw/mw.txt ~/.local/share/triveni/dictionary.sqlite
+python3 tools/tibetan.py hopkins ~/.cache/triveni/hopkins/HopkinsDict.xml ~/.local/share/triveni
+python3 tools/tibetan.py 84000 ~/.cache/triveni/84000/glossary-download.xml ~/.local/share/triveni
+python3 tools/tibetan.py mahavyutpatti ~/.cache/triveni/mahavyutpatti/mahavyutpatti.dila.tei.p5.xml ~/.local/share/triveni
 python3 tools/library.py ~/.local/share/triveni/library.sqlite
 ```
 
-The second takes some 20 minutes and makes a file of 1.6 GB.
+The last takes some 20 minutes and makes a file of 1.6 GB.
 
 Its texts are not all free to pass on. `tools/cleared.py` says which are, in
 `data/sources.tsv`; for GRETIL it needs the heads of its TEI files in
 `licences/gretil/`. `tools/publish.py` makes the files of a release: the library
-without the others, the dictionary, and the parallels for the texts that
+without the others, the dictionaries, and the parallels for the texts that
 `tools/get.py` fetches.
 
 ## Our translations and corrections
@@ -81,10 +87,10 @@ ends abruptly").
 ## A new release of the texts
 
 ```
-python3 tools/publish.py LIBRARY.sqlite DICTIONARY.sqlite OUT_DIR texts-3
+python3 tools/publish.py LIBRARY.sqlite DICTIONARY.sqlite TIBETAN_DIR OUT_DIR texts-3
 ```
 
-makes the three files of the release and writes their sizes and sums, and the tag, into
+makes the six files of the release and writes their sizes and sums, and the tag, into
 `data/downloads.json`. Put the files into a GitHub release with that tag **before** the
 commit is pushed. Whoever has the new version of the program then sees "Newer texts are
 out" under Downloads. `tools/get.py update` fetches the new library beside the old one and
@@ -103,6 +109,14 @@ the spaces tell the dictionary and the notes which words are in it.
 Some editions leave words without sandhi. In the Vimalakīrti and the Śatakatraya, AI
 added it (`tools/sandhi.py`, `translations/sandhi/`): point at a row to see what
 the edition has, or turn this off in the settings to see the edition only.
+
+## Words in Tibetan
+
+Tibetan marks its syllables, not its words, and the library has it so. On a click
+`src/tibetan.rs` looks for the longest words of the dictionaries in the phrase, and
+offers the shorter ones beside them. Endings such as `-'i`, `-s` and `-r` are taken
+off where the whole has no entry. The names of 84000 come second where they would take
+the place of a common word: `lag` is a hand before it is a star.
 
 ## Other editions
 

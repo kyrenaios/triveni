@@ -103,7 +103,7 @@ pub fn css(s: &Settings, tiled: bool, dark: bool) -> String {
         .sanskrit {{ font-family: {roman}; font-size: {ss}pt; line-height: {lead}; }}
         .devanagari {{ font-family: {deva}, {roman}; font-size: {ds}pt; line-height: {dl}; }}
         .en, .wylie {{ font-family: {roman}; font-size: {os}pt; line-height: {lead}; }}
-        .bo {{ font-family: {tibetan}, {roman}; font-size: {bs}pt; line-height: {tl}; }}
+        .bo {{ font-family: {tibetan}, {roman}; font-size: {bs}pt; line-height: {tl:.2}em; }}
         .zh {{ font-family: {chinese}, {roman}; font-size: {cs}pt; line-height: {cl}; }}
         .answer .en {{ font-size: {as_}pt; line-height: 1.35; }}
         .work-title {{ font-family: {roman}; font-size: {ts}pt; letter-spacing: 0.04em; font-weight: normal; }}
@@ -111,6 +111,7 @@ pub fn css(s: &Settings, tiled: bool, dark: bool) -> String {
         .summary {{ font-family: {roman}; font-size: {us}pt; line-height: 1.4; opacity: 0.85; }}
         .dictionary .en {{ font-size: {ws}pt; line-height: 1.3; }}
         .dictionary .looked-up {{ font-size: {lu}pt; line-height: 1.2; }}
+        .dictionary .bo {{ line-height: 1.7em; }}
         .marker {{ font-family: {roman}; font-size: {ms}pt; color: {second}; font-feature-settings: \"onum\"; opacity: 0.85; }}
         .version-name {{ font-size: {ms}pt; color: {second}; }}
         ",
@@ -118,7 +119,7 @@ pub fn css(s: &Settings, tiled: bool, dark: bool) -> String {
         above = (s.spacing / 2.0).floor(), below = (s.spacing / 2.0).ceil(),
         aus = s.author_size,
         ss = s.sanskrit_size, ds = s.sanskrit_size + 0.5, os = s.english_size, bs = s.tibetan_size, cs = s.chinese_size, lead = s.leading,
-        tl = (s.leading - 0.5).max(0.7), dl = (s.leading - 0.35).max(0.8), cl = (s.leading + 0.2), as_ = (s.english_size - 1.0).max(9.0),
+        tl = s.leading + 0.75, dl = (s.leading - 0.35).max(0.8), cl = (s.leading + 0.2), as_ = (s.english_size - 1.0).max(9.0),
         ts = s.title_size, us = (s.english_size - 0.5).max(9.0), ws = (s.english_size - 1.5).max(8.0),
         lu = s.sanskrit_size + 3.0, ms = (s.english_size - 3.0).max(7.5),
     ));
@@ -238,6 +239,15 @@ mod tests {
         assert_eq!(font_dpi(220.0, None), 220.0);
         assert_eq!(font_dpi(96.0, Some("2")), 96.0);
         assert_eq!(font_dpi(96.0, Some("x")), 96.0);
+    }
+
+    #[test]
+    fn tibetan_lines_are_apart_whatever_the_typeface() {
+        // A bare number would be of the height that the typeface gives itself,
+        // from 1.6 to 2.8 times its size
+        let css = |leading| css(&Settings { leading, ..Default::default() }, true, true);
+        assert!(css(1.3).contains("font-size: 13.5pt; line-height: 2.05em; }\n        .zh"), "{}", css(1.3));
+        assert!(css(1.0).contains("line-height: 1.75em;"));
     }
 
     #[test]
